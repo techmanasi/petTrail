@@ -1,0 +1,23 @@
+{
+  "identities": 1393,
+  "queries": 1393,
+  "gallery_images": 6970,
+  "random_baseline": {
+    "top1": 0.07,
+    "top5": 0.36
+  },
+  "models": {
+    "clip": {
+      "top1": 63.68,
+      "top5": 77.96,
+      "mAP": 41.55,
+      "cpu_sec_per_image": 0.04
+    },
+    "resnet50": {
+      "top1": 73.65,
+      "top5": 87.01,
+      "mAP": 55.42,
+      "cpu_sec_per_image": 0.06
+    }
+  }
+}

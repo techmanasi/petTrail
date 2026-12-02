@@ -1,0 +1,19 @@
+{
+  "inputs": {
+    "lost_reports_per_month": 100,
+    "sightings_per_month": 1000,
+    "image_tokens_per_photo": 1521
+  },
+  "monthly_usd": {
+    "llm_sighting_extraction_haiku": 0.32,
+    "llm_lost_report_extraction_haiku": 0.07,
+    "llm_agent_plans_sonnet": 6.0,
+    "database_and_storage_supabase_pro": 25.0,
+    "map_tiles_openfreemap": 0.0,
+    "embeddings_self_hosted": 0.0
+  },
+  "monthly_usd_total": 31.39,
+  "monthly_eur_vm": 5.49,
+  "new_photo_storage_gb_per_month": 1.61,
+  "supabase_free_tier_enough_for_storage": false
+}
