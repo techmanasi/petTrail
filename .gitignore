@@ -1,0 +1,4 @@
+.venv/
+spikes/reid_benchmark/data/
+spikes/reid_benchmark/weights/
+__pycache__/
