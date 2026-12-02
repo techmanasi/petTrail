@@ -6,7 +6,7 @@ Run: python effort.py
 from datetime import date
 
 # ---------- Capacity assumptions (replace with the team's real numbers) ----------
-TEAM_SIZE = 6                  # championship max team size is 6
+TEAM_SIZE = 6                  # "Teams may have up to six members" (obgulf.com guide); confirm with organisers
 HOURS_PER_WEEK_EACH = 8        # assumption: part-time volunteers
 HOURS_PER_DAY = 8              # one person-day = 8 hours
 START = date(2026, 12, 3)
@@ -52,6 +52,11 @@ def main():
     print(f"POC fits: {needed <= capacity_pd}  (slack {capacity_pd - needed:.1f} pd)")
     req_hours = needed * HOURS_PER_DAY / (TEAM_SIZE * weeks * HOLIDAY_FACTOR)
     print(f"hours/week per member needed for POC scope: {req_hours:.1f}")
+    # Alternative: the 7 Oct 2026 launch release said registration closes in December 2026
+    alt = date(2026, 12, 31)
+    alt_weeks = (alt - START).days / 7
+    alt_hours = needed * HOURS_PER_DAY / (TEAM_SIZE * alt_weeks * HOLIDAY_FACTOR)
+    print(f"if the deadline is {alt}: {alt_weeks:.1f} weeks, {alt_hours:.1f} h/week per member needed")
 
 
 if __name__ == "__main__":

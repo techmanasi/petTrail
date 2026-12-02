@@ -7,7 +7,7 @@ Date: 2 Dec 2026 · Scope: the January 2027 championship submission (prototype, 
 **Feasible with cuts.** The core loop works with off-the-shelf parts: sighting photo → candidate match → owner confirms → trail and search zone → agent drafts alert and plan. The hard parts are elsewhere:
 
 1. **Match quality on real photos is unproven.** On aligned dog-face crops, the best off-the-shelf model gets the right dog into the top 5 for 87.01% of sightings (§3). Real sightings are full-body, distant, badly lit shots, so expect lower numbers. That's why the product always shows the top 5 to a human and never auto-confirms.
-2. **Time is the binding constraint, not technology.** The trimmed POC needs about 10 hours a week from each of 6 members until mid-January (§7). At 8 hours a week it does not fit, so cut further or commit more time.
+2. **Time is the binding constraint, not technology.** The trimmed POC needs about 10 hours a week from each of 6 members if the deadline is mid-January, or about 15 if it's 31 December; sources disagree (§7). At 8 hours a week it does not fit, so cut further or commit more time.
 3. **Several requested data sources are off-limits.** Facebook and Instagram prohibit automated collection without written permission, so social-media ingestion is out of the POC (§5).
 
 ## 2. Requirements traceability
@@ -34,7 +34,7 @@ Every bullet in `docs/requirments.md`, by line number. Feasibility: **H**igh / *
 | 26 | Alerts to nearby residents | Harshith | M | Stub | Needs a user base; demo with seeded users |
 | 27 | Connect with volunteers, clinics, shelters | Harshith | M | Stub | Static directory in POC; partnerships later |
 | 28 | New report vs existing; else new found-pet report | Harshith | H | In | Same flow as lines 12–15 |
-| 31 | Pet pre-registration registry | Rohit | H | Stub | Same form as lost report, status "safe"; no training needed |
+| 31 | Pet pre-registration registry | Rohit | H | Out | Deferred (2 pd in §7). Later: same form as a lost report with status "safe"; no training needed, profiles just join the gallery |
 | 34 | Agent amplifies, charts, helps owner sift sightings | Muhammad | M | In | Agent ranks and groups sightings for the owner |
 | 35 | Research demand data (sightings/day) | Muhammad | M | In | Manual count of UAE lost-pet group posts for the deck (needs consent / public counts only) |
 | 36 | Situational Dubai map from social posts | Muhammad | L | Out | Depends on line 49 data, which is restricted (§5) |
@@ -48,7 +48,7 @@ Every bullet in `docs/requirments.md`, by line number. Feasibility: **H**igh / *
 | 48 | Predict location/trail by species | Anas | M | In | Same as line 16 |
 | 49 | Pull posts from Reddit, Instagram, Facebook | Anas | L | Out | Meta prohibits scraping; Reddit terms unverified (§5). POC: manual paste of a post |
 | 52 | Abdulmunim: agreed, no requirements | Abdulmunim | – | – | – |
-| 55 | Register individually, AIU name | Bilal | H | – | Process, not product. Note: team has 7 builders vs a 6-member cap (§7) |
+| 55 | Register individually, AIU name | Bilal | H | – | Process, not product. Note: 7 builders vs a reported 6-member cap, to be confirmed (§7) |
 
 ## 3. Core risk spike: pet re-identification
 
@@ -130,12 +130,12 @@ The LLM is a small share; the fixed Supabase Pro fee dominates. A one-off demo c
 |---|---|---|
 | DogFaceNet dataset | **Usable**, CC BY 4.0 (credit the authors) | [Zenodo record](https://zenodo.org/records/12578449) |
 | PetFace dataset | **Research-only**: OK for benchmarking, not for a product | [PetFace page](https://dahlian00.github.io/PetFacePage) |
-| Movebank "Pet Cats" (US reference data) | **Usable**, CC0 | [Movebank record](https://datarepository.movebank.org/items/e4782ade-e1b7-4fc9-9e48-fc8416d46c70) |
+| Movebank "Pet Cats" (US reference data) | **Usable**, CC0 (the record's `dc.rights` field is "CC0 1.0 Universal"; the web page renders it with JavaScript) | [Movebank record](https://datarepository.movebank.org/items/e4782ade-e1b7-4fc9-9e48-fc8416d46c70), [record metadata](https://datarepository.movebank.org/server/api/core/items/e4782ade-e1b7-4fc9-9e48-fc8416d46c70) |
 | Huang et al. 2018 (lost cats) | **Usable** as a cited source of figures | [Article](https://pmc.ncbi.nlm.nih.gov/articles/PMC5789300) |
-| open_clip code and weights | **Usable**, MIT (repo licence); note LAION-400M training-data caveats | [open_clip LICENSE](https://github.com/mlfoundations/open_clip/blob/main/LICENSE) |
-| timm ResNet-50 ImageNet weights | **Usable for POC**; ImageNet-trained weights carry research-use ambiguity, review before production | [timm](https://github.com/huggingface/pytorch-image-models) |
+| open_clip code and weights | **Usable** for the POC: the repo is MIT. Review the weights' training-data terms before production | [open_clip LICENSE](https://github.com/mlfoundations/open_clip/blob/main/LICENSE) |
+| timm ResNet-50 ImageNet weights | **Usable** for the POC: timm is Apache-2.0. The weights' licence terms were not checked here, so review before production | [timm LICENSE](https://github.com/huggingface/pytorch-image-models/blob/main/LICENSE) |
 | Facebook / Instagram posts | **Prohibited** without Meta's prior written permission; Platform APIs are the only allowed programmatic access | [Meta Automated Data Collection terms](https://developers.facebook.com/docs/development/terms-and-policies/automated-data-collection/) |
-| Reddit posts | **Unverified**: Reddit's Data API terms page was blocked from this environment; assume a registered app and terms review are needed | [Reddit Data API terms](https://redditinc.com/policies/data-api-terms) |
+| Reddit posts | **Prohibited for the POC until reviewed**: the terms page could not be opened from this environment, so treat automated use as not allowed until the team reads the terms and registers an app | [Reddit Data API terms](https://redditinc.com/policies/data-api-terms) |
 | OpenStreetMap standard tiles | **Not for production**: no SLA, heavy use can be blocked | [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/) |
 | OpenFreeMap tiles | **Usable**, free, commercial use allowed, attribution required, no SLA | [openfreemap.org](https://openfreemap.org/) |
 
@@ -154,7 +154,7 @@ No public dataset of lost-pet trajectories was found, so the POC uses a transpar
 | Species | Start radius | Cap | Growth | Basis |
 |---|---|---|---|---|
 | Cat, indoor-only | 137 m | 500 m | to cap over 7 days | Indoor-only cats travelled 137 m; 75% of all cats found within 500 m ([Huang 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5789300)) |
-| Cat, outdoor access | 500 m | 1,609 m | to cap over 7 days | 75% within 500 m; outdoor-access cats up to 1,609 m ([Huang 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5789300)). 7-day growth period is an **assumption** tied to "search thoroughly in the first week" from the same paper |
+| Cat, outdoor access | 500 m | 1,609 m | to cap over 7 days | Start: 75% of all cats found within 500 m. Cap: "up to 75% of cats with outdoor access traveled 1,609 m" ([Huang 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5789300)). That is a 75th-percentile figure, not a maximum, so using it as the cap is an **assumption** that misses roughly a quarter of outdoor cats. The 7-day growth period is also an **assumption**, tied to the paper's "search thoroughly in the first week" advice |
 | Dog | 1.6 km | 5 km | to cap over 3 days | **Assumption.** No distance data found; validate with a UAE rescue group |
 | Bird | 2 km | 10 km | to cap over 1 day | **Assumption.** Low confidence; rely on community alerts |
 
@@ -172,12 +172,13 @@ deferred scope effort     25 pd
 full scope incl. deferred 65.5 pd
 POC fits: False  (slack -7.3 pd)
 hours/week per member needed for POC scope: 10.0
+if the deadline is 2026-12-31: 4.0 weeks, 15.3 h/week per member needed
 ```
 
 **Assumptions to replace with real numbers:**
-- **Deadline:** 15 Jan 2027. The exact date isn't published; ask the organisers.
+- **Deadline: sources conflict, so confirm with the organisers this week.** The 7 Oct 2026 [Dubai Chambers launch release](https://www.dubaichambers.com/en/w/hamdan-bin-mohammed-launches-create-ai-agents-championship-to-inspire-transformative-ideas-for-global-good) says "Registration will close in December 2026". A [later guide](https://obgulf.com/insights/create-ai-agents-championship-dubai-guide) says the programme page (updated 15 Oct) lists registration closing and submissions due in January 2027, with no exact day. The model assumes 15 Jan 2027. If the cut-off is 31 Dec 2026, each member needs about 15 h/week, which makes the cuts below mandatory.
 - **Team:** 6 members at 8 h/week, with 20% lost to holidays and 15% coordination overhead.
-- **Team size:** the WhatsApp group has 7 builders, but the championship caps teams at 6. **Confirm with Bilal** whether this is one team.
+- **Team size:** the WhatsApp group has 7 builders. The organiser's own timeline summary and the [obgulf.com guide](https://obgulf.com/insights/create-ai-agents-championship-dubai-guide) say teams may have up to six members, but the official launch release states no cap. **Confirm with Bilal** whether this is one team.
 
 **Critical path:** intake app → embedding + vector search → match review → trail map + search zone → agent actions → demo scenario → video. The deck can be done in parallel from week 2.
 
@@ -189,12 +190,13 @@ hours/week per member needed for POC scope: 10.0
 |---|---|---|---|---|
 | 1 | Match quality too low on real sighting photos | Med | High | Always show top 5 + owner confirms; filter by species/colour/location/time; test real photos early; try MegaDescriptor/DINOv2 |
 | 2 | Not enough team time before deadline | High | High | Trimmed scope (§2), weekly check against `effort.py`, cut list ready |
-| 3 | Cold start: no sightings data at launch | High | Med (POC) / High (product) | Seeded demo scenario; partner with one rescue group; manual post paste |
-| 4 | Privacy/PDPL issues with photos and locations | Med | High | Consent, approximate public locations, contact relay, UAE hosting for production |
-| 5 | Scams ("I found your pet, send money") | Med | Med | In-app chat only, no phone numbers, report button |
-| 6 | Team size over the 6-member cap | Med | High | Confirm with organisers now |
+| 3 | Requested data sources are off-limits (Meta prohibits scraping; Reddit unreviewed) | High | Med | Manual paste of a post into PetTrail; no automated social ingestion in the POC |
+| 4 | Cold start: no sightings data at launch | High | Med (POC) / High (product) | Seeded demo scenario; partner with one rescue group; manual post paste |
+| 5 | Privacy/PDPL issues with photos and locations | Med | High | Consent, approximate public locations, contact relay, UAE hosting for production |
+| 6 | Scams ("I found your pet, send money") | Med | Med | In-app chat only, no phone numbers, report button |
+| 7 | Deadline earlier than assumed, or team over a 6-member cap | Med | High | Confirm both with the organisers this week |
 
-Competitors noted earlier (Where My Paws At, PetTribe, PetCare AI, Tbani, Petco Love Lost in the US) back the market need. None of the UAE ones advertise photo matching.
+**Market context:** existing apps back the need. UAE: [Where My Paws At](https://apps.apple.com/bg/app/id6444312091) and [PetTribe](https://apps.apple.com/app/id6760129619). Saudi Arabia: [Tbani](https://appadvice.com/app/tbani-d8-aa-d8-a8-d9-86-d9-8a/6751329027). Gulf: [PetCare AI](https://apps.apple.com/app/id6775739913). US benchmark: [Petco Love Lost](https://www.aaha.org/trends-magazine/publications/how-ai-facial-recognition-is-bringing-lost-pets-home/), which does AI photo matching. None of the regional app listings mention photo matching; their lost-pet features are alerts, flyers and QR tags.
 
 ## 9. Reproduce
 
@@ -206,3 +208,48 @@ cd spikes/reid_benchmark && see README.md
 python spikes/cost_model/cost_model.py
 python spikes/cost_model/effort.py
 ```
+
+## 10. How this study was done
+
+**Approach.** The study was run through the lens of an ML solutions architect scoping a computer-vision re-identification POC:
+- **De-risk the hardest unknown first.** Can off-the-shelf models tell individual pets apart? That question was answered with a benchmark that actually runs (§3), not an opinion. The rest of the product is ordinary web engineering.
+- **Start from primary sources.** Requirements were traced line by line from `docs/requirments.md`. Every licence or terms verdict links to the source's own page. Prices come from vendor pricing pages, with the date checked.
+- **Keep it deeper, not bigger.** The study did not cover building the product, branding, the pitch deck, team roles (decided by the team), the business model or integrations.
+- **Make numbers reproducible.** Costs and effort are computed by scripts whose inputs are listed, so the team can change an assumption and re-run.
+
+**Acceptance criteria** the study was held to:
+1. Every requirement bullet in `docs/requirments.md` appears in the traceability matrix.
+2. The re-ID benchmark runs end to end from the documented commands and reproduces top-1/top-5/mAP within ±1 point.
+3. Every dataset or data source has a verdict (usable / research-only / prohibited) with a link to its primary source.
+4. Cost figures come from a script with listed inputs and sourced, dated unit prices, and the totals match the report.
+5. Each search-zone parameter cites a source figure or is labelled an assumption.
+6. The effort total fits capacity before the deadline, or the report says it doesn't and what to cut.
+7. There is a clear overall verdict with the top 3 risks.
+
+**Independent review.** A reviewer agent on a different model (Claude Sonnet; the study was written with Claude Opus) received only the goal, the criteria and the deliverables. It re-ran the scripts and checked sources itself.
+
+| # | Verdict | Notes |
+|---|---|---|
+| 1 | PASS | All 33 bullet lines matched to matrix rows |
+| 2 | PASS | Full re-run reproduced every metric exactly |
+| 3 | FAIL (partial) | Reddit had no clear verdict; Movebank CC0 couldn't be confirmed from the web page |
+| 4 | PASS | Re-run totals matched; prices re-checked against live pages |
+| 5 | FAIL (partial) | Huang's 1,609 m was used as a maximum, but it's a 75th-percentile figure |
+| 6 | PASS | Re-run matched; the report states the shortfall and cuts |
+| 7 | PASS | Verdict and risks present; the summary and risk table didn't line up |
+
+**Fixed after review:**
+- Reddit is now "prohibited for the POC until reviewed".
+- The Movebank CC0 verdict links to the record's metadata, which states CC0.
+- The 1,609 m cap is labelled as an assumption.
+- The conflicting deadline sources (December vs January) were added, with a 31 December scenario in `effort.py`.
+- The team-size cap is sourced and marked for confirmation.
+- The summary and risk table are aligned, the competitor claims are sourced, and the pet registry is marked consistently.
+
+The review was **not re-run** after these fixes.
+
+**Limits of this study:**
+- **Network limits in the analysis environment.** Hugging Face, Kaggle and Zenodo downloads were blocked, so the stronger models (DINOv2, MegaDescriptor) and any cat or bird identity data couldn't be tested. Only weights and data available from GitHub releases were used. Reddit's terms page was also blocked.
+- **Optimistic test images.** The benchmark uses aligned dog-face crops. Real sighting photos haven't been tested.
+- **Unconfirmed planning inputs.** Team capacity (8 h/week), the deadline (15 Jan 2027) and pilot volumes are assumptions until the team and organisers confirm them.
+- **Not legal advice.** The PDPL notes summarise secondary sources; confirm with counsel before launch.
