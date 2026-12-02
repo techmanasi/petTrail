@@ -75,3 +75,18 @@ One of the four core category winners will also receive the ultimate title of **
 ### Selected FAQ highlights
 - **What is an AI Agent?** More than a chatbot — it understands a goal, makes decisions, uses tools, and takes action to complete a task; can plan multiple steps, connect with other systems, learn from results, and keep working toward an outcome.
 - **Who can participate?** Everyone, regardless of age or location, in the UAE or anywhere in the world (Youth Category reserved for under-21 leads).
+
+## Notes: entry rules on the register page
+
+Source: https://www.dubaichamberdigital.com/en/create-ai-agents-register-your-interest (page updated 25 November 2026, read 2 December 2026). These are **not** on the main championship page saved above. **Confirm with the organisers that they apply to this championship** (createaiagents@bncpublishing.net); the terms' introduction refers to a "Create Apps Championship".
+
+- **Extra submission item:** "A summary report must be attached to the AI Agent, explaining its idea and what its component elements stand for." This is on top of the prototype, pitch deck and demo video.
+- **Costs:** "The Participant acknowledges that they will bear any costs related to their participation".
+- **Finalists:** "Finalists must attend the final ceremony physically in Dubai." Finalist status is subject to security clearance results.
+- **Winners:** "must establish a Dubai-based company or have an existing Dubai-based company with a valid trade license".
+- **Entry:** "Participants are not required to hold a trade license to enter the Championship."
+
+**To do**
+- [ ] Share these rules with the team before committing.
+- [ ] Add the summary report to the submission tasks.
+- [ ] Ask the organisers to confirm that these terms apply.
