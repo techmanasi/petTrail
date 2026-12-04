@@ -90,6 +90,9 @@ Every bullet in `docs/requirments.md`, by line number. Feasibility: **H**igh / *
 |---|---|---|
 | DogFaceNet (CC BY 4.0) | Downloaded in spike | Dog re-ID benchmark |
 | PetFace (research-only) | **Team must request** | Cats/birds/other pets benchmark |
+| Multi-pose dog dataset (CC BY 4.0): 1,657 images of 192 dogs in different postures and perspectives | Not yet downloaded | Dog re-ID on more varied photos than face crops |
+| Cat Individual Images (Kaggle): 13,536 everyday camera/phone images of 518 cats, described by Kaggle as "for cat face recognition" | Not yet downloaded; licence unverified | Cat re-ID benchmark; check samples for framing |
+| HelloStreetCat Individuals (Kaggle): 2,796 livestream images of 69 cats, frontal and top views | Not yet downloaded; licence unverified | Street-sighting-style cat re-ID test |
 | 30–50 real UAE pet photos, same animals in several shots, with owners' consent | **Team must collect** | Realistic match-quality check + demo scenario |
 | Huang 2018 lost-cat distances; Movebank pet-cat GPS (CC0) | Public | Search-zone parameters |
 | OpenStreetMap data (ODbL) | Public | Map context: parks, roads |
@@ -130,6 +133,9 @@ The LLM is a small share; the fixed Supabase Pro fee dominates. A one-off demo c
 |---|---|---|
 | DogFaceNet dataset | **Usable**, CC BY 4.0 (credit the authors) | [Zenodo record](https://zenodo.org/records/12578449) |
 | PetFace dataset | **Research-only**: OK for benchmarking, not for a product | [PetFace page](https://dahlian00.github.io/PetFacePage) |
+| Multi-pose dog dataset | **Usable**, CC BY 4.0 (credit the authors) | [Mendeley Data record](https://data.mendeley.com/datasets/v5j6m8dzhv/1) |
+| Cat Individual Images | **Unverified**: Kaggle loads the licence with JavaScript, so it couldn't be read here; check the "License" field on the page before use | [Kaggle page](https://www.kaggle.com/datasets/timost1234/cat-individuals) |
+| HelloStreetCat Individuals | **Unverified**: no dataset licence in the paper (its CC BY-NC-SA 4.0 covers the paper only); check the Kaggle page | [Kaggle page](https://www.kaggle.com/datasets/tobiastrein/heellostreetcat-individuals), [paper](https://arxiv.org/abs/2501.02112) |
 | Movebank "Pet Cats" (US reference data) | **Usable**, CC0 (the record's `dc.rights` field is "CC0 1.0 Universal"; the web page renders it with JavaScript) | [Movebank record](https://datarepository.movebank.org/items/e4782ade-e1b7-4fc9-9e48-fc8416d46c70), [record metadata](https://datarepository.movebank.org/server/api/core/items/e4782ade-e1b7-4fc9-9e48-fc8416d46c70) |
 | Huang et al. 2018 (lost cats) | **Usable** as a cited source of figures | [Article](https://pmc.ncbi.nlm.nih.gov/articles/PMC5789300) |
 | open_clip code and weights | **Usable** for the POC: the repo is MIT. Review the weights' training-data terms before production | [open_clip LICENSE](https://github.com/mlfoundations/open_clip/blob/main/LICENSE) |
