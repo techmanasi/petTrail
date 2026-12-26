@@ -1,0 +1,230 @@
+{
+  "dinov2-small": {
+    "device": "mps",
+    "sec_per_image": 0.010346017926699747,
+    "dim": 384,
+    "all_dogs": {
+      "identities": 1393,
+      "gallery_images": 6970,
+      "recall@1": 86.64752333094042,
+      "recall@5": 94.75951184493898,
+      "recall@10": 97.12849964106246,
+      "random@1": 0.07178750897343862,
+      "random@5": 0.3589375448671931,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 42.047413793103445,
+          "detect_and_top5": 42.2485632183908,
+          "threshold": 0.8618517450094222
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 64.96408045977012,
+          "detect_and_top5": 65.69683908045977,
+          "threshold": 0.8001024580001832
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 77.88074712643679,
+          "detect_and_top5": 79.91379310344828,
+          "threshold": 0.7511347585916519
+        }
+      }
+    },
+    "author_test_dogs": {
+      "identities": 139,
+      "gallery_images": 558,
+      "recall@1": 94.96402877697841,
+      "recall@5": 100.0,
+      "recall@10": 100.0,
+      "random@1": 0.7194244604316546,
+      "random@5": 3.597122302158273,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 74.56521739130434,
+          "detect_and_top5": 74.92753623188405,
+          "threshold": 0.7854660187661648
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 85.72463768115942,
+          "detect_and_top5": 86.3768115942029,
+          "threshold": 0.7273812514543533
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 94.92753623188406,
+          "detect_and_top5": 96.3768115942029,
+          "threshold": 0.6741601794958114
+        }
+      }
+    }
+  },
+  "megadescriptor-t-224": {
+    "device": "mps",
+    "sec_per_image": 0.012334707406780786,
+    "dim": 768,
+    "all_dogs": {
+      "identities": 1393,
+      "gallery_images": 6970,
+      "recall@1": 50.969131371141415,
+      "recall@5": 64.60875807609476,
+      "recall@10": 69.63388370423547,
+      "random@1": 0.07178750897343862,
+      "random@5": 0.3589375448671931,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 6.0488505747126435,
+          "detect_and_top5": 6.163793103448276,
+          "threshold": 0.922439816713333
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 14.2816091954023,
+          "detect_and_top5": 15.553160919540229,
+          "threshold": 0.8662584644556045
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 34.45402298850574,
+          "detect_and_top5": 38.21120689655172,
+          "threshold": 0.7352646631002425
+        }
+      }
+    },
+    "author_test_dogs": {
+      "identities": 139,
+      "gallery_images": 558,
+      "recall@1": 64.02877697841727,
+      "recall@5": 76.97841726618705,
+      "recall@10": 84.89208633093526,
+      "random@1": 0.7194244604316546,
+      "random@5": 3.597122302158273,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 9.34782608695652,
+          "detect_and_top5": 9.34782608695652,
+          "threshold": 0.9057486833631992
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 18.550724637681157,
+          "detect_and_top5": 20.869565217391305,
+          "threshold": 0.8389567416906358
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 37.173913043478265,
+          "detect_and_top5": 42.2463768115942,
+          "threshold": 0.7025490653514861
+        }
+      }
+    }
+  },
+  "resnet50": {
+    "device": "mps",
+    "sec_per_image": 0.0075504671767555355,
+    "dim": 2048,
+    "all_dogs": {
+      "identities": 1393,
+      "gallery_images": 6970,
+      "recall@1": 73.65398420674802,
+      "recall@5": 87.00646087580762,
+      "recall@10": 91.67264895908112,
+      "random@1": 0.07178750897343862,
+      "random@5": 0.3589375448671931,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 18.771551724137932,
+          "detect_and_top5": 18.88649425287356,
+          "threshold": 0.9020028544664381
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 46.88218390804598,
+          "detect_and_top5": 47.9022988505747,
+          "threshold": 0.8401196861267091
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 63.35488505747126,
+          "detect_and_top5": 65.87643678160921,
+          "threshold": 0.7982616150379181
+        }
+      }
+    },
+    "author_test_dogs": {
+      "identities": 139,
+      "gallery_images": 558,
+      "recall@1": 83.45323741007195,
+      "recall@5": 99.28057553956835,
+      "recall@10": 100.0,
+      "random@1": 0.7194244604316546,
+      "random@5": 3.597122302158273,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 55.289855072463766,
+          "detect_and_top5": 55.65217391304348,
+          "threshold": 0.8241894940435885
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 76.7391304347826,
+          "detect_and_top5": 79.71014492753623,
+          "threshold": 0.7781233996152876
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 83.40579710144928,
+          "detect_and_top5": 88.26086956521738,
+          "threshold": 0.7323785415291786
+        }
+      }
+    }
+  },
+  "clip-b32-laion": {
+    "device": "mps",
+    "sec_per_image": 0.007616793611866997,
+    "dim": 512,
+    "all_dogs": {
+      "identities": 1393,
+      "gallery_images": 6970,
+      "recall@1": 63.67552045944006,
+      "recall@5": 77.96123474515434,
+      "recall@10": 82.98636037329504,
+      "random@1": 0.07178750897343862,
+      "random@5": 0.3589375448671931,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 24.66235632183908,
+          "detect_and_top5": 24.72701149425287,
+          "threshold": 0.9320386748313905
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 39.9066091954023,
+          "detect_and_top5": 40.883620689655174,
+          "threshold": 0.91092041015625
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 52.18390804597701,
+          "detect_and_top5": 55.49568965517242,
+          "threshold": 0.8913885402679445
+        }
+      }
+    },
+    "author_test_dogs": {
+      "identities": 139,
+      "gallery_images": 558,
+      "recall@1": 79.13669064748201,
+      "recall@5": 91.36690647482014,
+      "recall@10": 95.68345323741008,
+      "random@1": 0.7194244604316546,
+      "random@5": 3.597122302158273,
+      "open_set": {
+        "false_alert_rate_1pct": {
+          "detect_and_rank1": 39.63768115942029,
+          "detect_and_top5": 40.07246376811594,
+          "threshold": 0.916399602919817
+        },
+        "false_alert_rate_10pct": {
+          "detect_and_rank1": 55.94202898550725,
+          "detect_and_top5": 56.66666666666667,
+          "threshold": 0.8891516211628913
+        },
+        "false_alert_rate_30pct": {
+          "detect_and_rank1": 69.85507246376811,
+          "detect_and_top5": 72.46376811594203,
+          "threshold": 0.8664299795031548
+        }
+      }
+    }
+  }
+}
