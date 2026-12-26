@@ -2,6 +2,9 @@
 spikes/reid_benchmark/data/
 spikes/reid_benchmark/weights/
 __pycache__/
+spikes/lambda_embed/model/
+spikes/lambda_embed/payload.json
+spikes/lambda_embed/response.json
 
 .env
 .env.*

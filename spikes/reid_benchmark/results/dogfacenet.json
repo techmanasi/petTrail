@@ -1,0 +1,42 @@
+{
+  "identities": 1393,
+  "queries": 1393,
+  "gallery_images": 6970,
+  "random_baseline": {
+    "top1": 0.07,
+    "top5": 0.36
+  },
+  "models": {
+    "resnet50": {
+      "top1": 73.65,
+      "top5": 87.01,
+      "mAP": 55.42,
+      "sec_per_image": 0.01
+    },
+    "clip": {
+      "top1": 63.68,
+      "top5": 77.96,
+      "mAP": 41.55,
+      "sec_per_image": 0.0
+    },
+    "dinov2-small": {
+      "top1": 86.65,
+      "top5": 94.76,
+      "mAP": 71.32,
+      "sec_per_image": 0.01
+    },
+    "dinov2-base": {
+      "top1": 90.02,
+      "top5": 96.77,
+      "mAP": 78.43,
+      "sec_per_image": 0.02
+    },
+    "avito-dinov2-small": {
+      "top1": 64.03,
+      "top5": 83.49,
+      "mAP": 47.06,
+      "sec_per_image": 0.01
+    }
+  },
+  "device": "mps"
+}

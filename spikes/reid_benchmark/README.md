@@ -39,7 +39,8 @@ Add `--limit 50` for a 1-minute smoke test.
 
 ## Limitations
 
-- **Dogs only:** no cat or bird identity dataset was reachable here. Request PetFace (research-only) to test other species.
+- **Dogs, then cats:** `results.json` is the first, dogs-only run (ResNet-50 and CLIP). `run_all.sh` adds DINOv2, AvitoTech and two cat datasets and writes `results/SUMMARY.md`; its per-dataset JSON files are generated locally and are not committed. No bird dataset was tested; request PetFace (research-only) for other species.
+- **Image processor:** this script uses the default (fast) Hugging Face processor, while `spikes/lambda_embed` uses `use_fast=False` to match the Lambda image. That shifts HelloStreetCat DINOv2-base top-5 by one query (68.7% vs 70.1%).
 - **Optimistic images:** these are aligned, front-facing face crops. Real sightings are full-body, distant and badly lit, so re-run on 30–50 real UAE photos before trusting the numbers.
 
 ## Results

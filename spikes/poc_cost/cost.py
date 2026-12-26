@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PetTrail POC cost, storage, compute and effort arithmetic (no dependencies).
 Referenced by docs/feasibility/poc-feasibility.md. Volumes are assumptions, not demand data.
-Prices checked 2026-12-02; URLs are in the report."""
+Prices checked 2026-12-02; URLs are in the report.
+NOTE (13 Dec 2026): the effort figures here (32 pd from 3 Dec) are superseded by spikes/cost_model/effort.py."""
 from datetime import date
 
 SCALES = {"demo": dict(lost=100, sight=1000, emails=2800), "10x": dict(lost=1000, sight=10000, emails=28000)}

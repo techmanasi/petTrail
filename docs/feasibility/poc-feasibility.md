@@ -609,6 +609,8 @@ Hours per person per week needed, from 3 Dec, **as scenarios because B1–B3 are
 | 15 Jan 2027 | 8.0 / 9.7 | 12.0 / 14.6 |
 | 31 Jan 2027 (latest possible) | 5.8 / 7.1 | 8.7 / 10.6 |
 
+*Note added 13 Dec 2026: these hours count from 3 Dec with 32 pd. Counting from 13 Dec with 36 pd, 6 people need 14.6 h/week for 15 Jan (see `docs/feasibility.md` §7 and `spikes/cost_model/effort.py`).*
+
 Semi-finalists must later deliver a fully functional agent (March–May), which is outside this POC.
 
 **Skills versus work** ("Have it?" is for the team to fill in)

@@ -1,0 +1,22 @@
+# PetTrail fingerprinting on Lambda: CPU-only PyTorch + DINOv2 weights in safetensors.
+# Build on the Mac (M1 is arm64 already):
+#   docker build --platform linux/arm64 --provenance=false -f Dockerfile.torch -t pettrail-embed:torch .
+FROM public.ecr.aws/lambda/python:3.12
+
+# 1) Dependencies first: biggest, least-changing layer, cached between builds.
+#    The CPU index guarantees no CUDA libraries. (On arm64 the PyPI wheel is CPU-only too.)
+RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir transformers==4.46.3 safetensors==0.4.5 pillow==11.0.0 numpy==2.1.3
+
+# 2) Model next: changes only when you swap models.
+COPY model/dinov2-base-safetensors /var/task/model
+
+# 3) Code last: changes often, tiny layer.
+COPY app/ /var/task/
+
+ENV MODEL_FORMAT=torch \
+    MODEL_DIR=/var/task/model \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+
+CMD ["handler.handler"]

@@ -1,0 +1,18 @@
+# PetTrail fingerprinting on Lambda: ONNX Runtime only, no PyTorch in the image.
+# Build on the Mac:
+#   docker build --platform linux/arm64 --provenance=false -f Dockerfile.onnx -t pettrail-embed:onnx-int8 .
+#   docker build --platform linux/arm64 --provenance=false -f Dockerfile.onnx \
+#     --build-arg ONNX_FILE=model.onnx -t pettrail-embed:onnx-fp32 .
+FROM public.ecr.aws/lambda/python:3.12
+
+RUN pip install --no-cache-dir onnxruntime==1.20.1 numpy==2.1.3 pillow==11.0.0
+
+ARG ONNX_FILE=model_int8.onnx
+COPY model/onnx/${ONNX_FILE} /var/task/model.onnx
+
+COPY app/ /var/task/
+
+ENV MODEL_FORMAT=onnx \
+    MODEL_PATH=/var/task/model.onnx
+
+CMD ["handler.handler"]

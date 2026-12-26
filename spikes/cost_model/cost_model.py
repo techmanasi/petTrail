@@ -13,7 +13,7 @@ PHOTOS_PER_LOST_REPORT = 3
 SIGHTINGS_PER_MONTH = 1000         # public sighting submissions
 SIGHTING_PHOTO_SHARE = 0.8         # 20% are text-only descriptions
 AGENT_PLANS_PER_REPORT = 3         # initial alert + search plan, then 2 updates
-AVG_PHOTO_MB = 1.5                 # after client-side resize to ~1600px JPEG
+AVG_PHOTO_MB = 1.5                 # assumed JPEG size after client-side resize to <=1092 px (same limit as the token model below)
 
 # ---------- Token assumptions ----------
 def visual_tokens(w, h):
@@ -33,8 +33,9 @@ SONNET = {"in": 2.00 / 1e6, "out": 10.00 / 1e6}    # Sonnet 5.5
 # Supabase Pro, https://supabase.com/pricing (checked 2026-12-02): $25/mo, 8 GB DB, 100 GB storage, 250 GB egress
 SUPABASE_PRO_USD = 25.0
 SUPABASE_FREE_STORAGE_GB = 1.0
-# Hetzner Cloud Regular Performance from EUR 5.49/mo excl. VAT, https://www.hetzner.com/cloud/ (checked 2026-12-02)
-VM_EUR = 5.49
+# Hetzner CPX22 EUR 16.99 (Helsinki) to 19.99 (Nuremberg) per month, the cost-optimised CX23 at EUR 5.99; both were listed as unavailable on 2026-12-02
+# (docs/feasibility/poc-feasibility.md). The VM is reported separately and is NOT included in the USD total.
+VM_EUR = 16.99
 # OpenFreeMap tiles: free, commercial use allowed, no SLA, https://openfreemap.org/ (checked 2026-12-02)
 MAP_TILES_USD = 0.0
 # Image embeddings: self-hosted on the VM CPU (see spikes/reid_benchmark results for sec/image)

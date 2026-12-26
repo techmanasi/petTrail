@@ -53,3 +53,10 @@ Context: the team rescoped from general lost-and-found (already covered by Dubai
 
 ## Process notes
 - **Organiser:** every member registers for the championship individually, keeping answers consistent across the team. Projects are presented under the AI Underground name.
+
+## Review notes (added 13 Dec 2026, not from the WhatsApp group)
+- **Movement example (line 17):** "a cat lost in Safa Park might reach Jumeirah or Bur Dubai within a day, while a bird could be in Sharjah" is illustrative, not evidenced. In the one study found, three quarters of lost cats were found within 500 m, and no study supports the bird example (`docs/feasibility/poc-feasibility.md` §1.6).
+- **"Unlisted pet" vs "newly found pet report" (lines 15 and 28):** the group used both terms for a sighting that matches no lost pet. In the plan this is one status, `unlisted`: a private record that is re-checked when new lost reports arrive and shown publicly only if the finder chooses to.
+- **Social-media sources (lines 36 and 49):** Meta prohibits automated collection and Reddit's terms are unreviewed, so the POC accepts only a manually pasted public post (`docs/feasibility.md` §5).
+- **Demand data (line 35):** no city-level figure was found. A manual count of named public pages gives a sample, not a city rate.
+- **Championship rules not in the group's list:** a summary report must be attached to the submission, and the maximum team size is 6 (`docs/create-ai-agents-championship.md:61,83`).

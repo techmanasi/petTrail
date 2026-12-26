@@ -13,7 +13,7 @@
     "embeddings_self_hosted": 0.0
   },
   "monthly_usd_total": 31.39,
-  "monthly_eur_vm": 5.49,
+  "monthly_eur_vm": 16.99,
   "new_photo_storage_gb_per_month": 1.61,
   "supabase_free_tier_enough_for_storage": false
 }
