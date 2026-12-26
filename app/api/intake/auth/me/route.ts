@@ -1,9 +1,4 @@
-import { NotImplemented } from "@/contracts/stub";
+import { intakeHandlers } from "../../default";
 
-export function GET(): never {
-  throw new NotImplemented("B2 currentOwner");
-}
-
-export function DELETE(): never {
-  throw new NotImplemented("B2 deleteAccount");
-}
+export const GET = intakeHandlers.currentOwner;
+export const DELETE = intakeHandlers.deleteAccount;

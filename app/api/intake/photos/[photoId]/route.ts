@@ -1,9 +1,4 @@
-import { NotImplemented } from "@/contracts/stub";
+import { intakeHandlers } from "../../default";
 
-export function DELETE(): never {
-  throw new NotImplemented("B2 deletePhoto");
-}
-
-export function GET(): never {
-  throw new NotImplemented("B2 readPhoto");
-}
+export const DELETE = intakeHandlers.deletePhoto;
+export const GET = intakeHandlers.readPhoto;

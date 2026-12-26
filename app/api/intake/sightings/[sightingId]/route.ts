@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { intakeHandlers } from "../../default";
 
-export function DELETE(): never {
-  throw new NotImplemented("B2 deleteSighting");
-}
+export const DELETE = intakeHandlers.deleteSighting;
