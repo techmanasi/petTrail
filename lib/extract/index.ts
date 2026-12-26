@@ -1,13 +1,16 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { generateText, Output } from "ai";
 import { ExtractedAttributes } from "@/contracts/domain";
 import { extractionRequest, extractionResult, type Extract } from "@/contracts/extract";
 import { getModel } from "@/lib/llm";
 import { heuristicAttributes } from "./heuristics";
+import { scrubPersonalData } from "./redact";
 
 export { extractionRequest, extractionResult } from "@/contracts/extract";
 export type { Extract } from "@/contracts/extract";
+
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 const SYSTEM_PROMPT = [
   "You extract appearance attributes from a lost pet report, a sighting description, or a pasted lost/found pet post.",
@@ -23,6 +26,14 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif",
 };
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function isNotFound(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === "ENOENT";
+}
+
 function detectImageType(path: string, data: Uint8Array): string {
   if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return "image/png";
   if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
@@ -36,16 +47,48 @@ async function loadPhoto(photoId: string): Promise<{ data: Uint8Array; mediaType
   const directory = process.env.PHOTO_STORAGE_DIR;
   if (!directory) return null;
   const root = resolve(directory);
+  let realRoot: string;
+  try {
+    realRoot = await realpath(root);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      console.warn(`LLM extraction: cannot resolve photo storage directory: ${errorMessage(error)}`);
+    }
+    return null;
+  }
   for (const extension of PHOTO_EXTENSIONS) {
     const path = resolve(root, `${photoId}${extension}`);
     if (path !== root && !path.startsWith(root + sep)) continue;
+    let actualPath: string;
     try {
-      const file = await readFile(path);
+      actualPath = await realpath(path);
+    } catch (error) {
+      if (!isNotFound(error)) {
+        console.warn(`LLM extraction: cannot resolve photo "${photoId}${extension}": ${errorMessage(error)}`);
+      }
+      continue;
+    }
+    if (actualPath !== realRoot && !actualPath.startsWith(realRoot + sep)) {
+      console.warn(`LLM extraction: skipped photo "${photoId}${extension}" because its real path escapes the photo storage directory.`);
+      continue;
+    }
+    try {
+      const stats = await stat(actualPath);
+      if (!stats.isFile()) continue;
+      if (stats.size > MAX_PHOTO_BYTES) {
+        console.warn(`LLM extraction: skipped photo "${photoId}${extension}" because it is ${stats.size} bytes (limit ${MAX_PHOTO_BYTES}).`);
+        continue;
+      }
+      const file = await readFile(actualPath);
       if (file.length === 0) continue;
+      if (file.length > MAX_PHOTO_BYTES) {
+        console.warn(`LLM extraction: skipped photo "${photoId}${extension}" because it grew to ${file.length} bytes (limit ${MAX_PHOTO_BYTES}).`);
+        continue;
+      }
       const data = new Uint8Array(file);
       return { data, mediaType: detectImageType(path, data) };
-    } catch {
-      // Try the next supported filename shape.
+    } catch (error) {
+      console.warn(`LLM extraction: failed to read photo "${photoId}${extension}": ${errorMessage(error)}`);
     }
   }
   return null;
@@ -57,11 +100,14 @@ export const extract: Extract = async input => {
   try {
     const photo = request.photoId ? await loadPhoto(request.photoId) : null;
     const fakeMode = process.env.LLM_FAKE === "1";
+    if (request.photoId && !photo) {
+      console.warn(`LLM extraction: photo "${request.photoId}" is unavailable; continuing without it.`);
+    }
     if (request.photoId && !photo && !request.text && !fakeMode) {
       return extractionResult.parse({ attributes: heuristicAttributes(undefined), source: "fallback" });
     }
 
-    const text = request.text ?? "Describe the attached image.";
+    const text = scrubPersonalData(request.text ?? "Describe the attached image.");
     const content: Array<{ type: "text"; text: string } | { type: "file"; data: Uint8Array; mediaType: string }> = [
       { type: "text", text },
     ];
@@ -75,7 +121,8 @@ export const extract: Extract = async input => {
     });
     const attributes = ExtractedAttributes.parse(result.output);
     return extractionResult.parse({ attributes, source: "model" });
-  } catch {
+  } catch (error) {
+    console.warn(`LLM extraction failed; using heuristic fallback: ${errorMessage(error)}`);
     const attributes = heuristicAttributes(request.text);
     return extractionResult.parse({ attributes, source: "fallback" });
   }

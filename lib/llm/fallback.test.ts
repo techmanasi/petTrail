@@ -131,6 +131,61 @@ describe("createFallbackModel", () => {
     );
   });
 
+  it("falls back on a generate timeout instead of waiting for a hung provider", async () => {
+    const calls: string[] = [];
+    const hung = mockModel("hung", {
+      generate: () => {
+        calls.push("hung");
+        return new Promise<GenerateResult>(() => {});
+      },
+    });
+    const good = mockModel("good", {
+      generate: async () => {
+        calls.push("good");
+        return textResult("after timeout");
+      },
+    });
+    const wrapper = createFallbackModel([hung, good], "role \"extraction\"", { timeoutMs: 20 });
+    const result = await generateText({ model: wrapper, prompt: "hello" });
+    expect(result.text).toBe("after timeout");
+    expect(calls).toEqual(["hung", "good"]);
+  });
+
+  it("falls back on a stream timeout before the first content part", async () => {
+    const calls: string[] = [];
+    const hung = mockModel("hung-stream", {
+      stream: async () => {
+        calls.push("hung-stream");
+        return {
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: "stream-start", warnings: [] });
+            },
+          }),
+        };
+      },
+    });
+    const good = mockModel("good-stream", {
+      stream: async () => {
+        calls.push("good-stream");
+        return textStream("streamed after timeout");
+      },
+    });
+    const wrapper = createFallbackModel([hung, good], "role \"agent\"", { timeoutMs: 20 });
+    const result = await streamText({ model: wrapper, prompt: "hello" });
+    expect(await result.text).toBe("streamed after timeout");
+    expect(calls).toEqual(["hung-stream", "good-stream"]);
+  });
+
+  it("reports a timeout when every model hangs", async () => {
+    const hungOne = mockModel("hung-one", { generate: () => new Promise<GenerateResult>(() => {}) });
+    const hungTwo = mockModel("hung-two", { generate: () => new Promise<GenerateResult>(() => {}) });
+    const wrapper = createFallbackModel([hungOne, hungTwo], "role \"extraction\"", { timeoutMs: 15 });
+    await expect(generateText({ model: wrapper, prompt: "hello" })).rejects.toThrow(
+      /All LLM models failed .*hung-two.*timed out after 15ms/,
+    );
+  });
+
   it("does not try another model after the caller aborts", async () => {
     const controller = new AbortController();
     const calls: string[] = [];

@@ -82,11 +82,25 @@ function buildProviders(env: RegistryEnv) {
   });
 }
 
+function parseAttemptTimeout(envSource: EnvSource): number | undefined {
+  const raw = envSource.LLM_ATTEMPT_TIMEOUT_MS;
+  if (raw === undefined || raw === "") return undefined;
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(`Invalid LLM_ATTEMPT_TIMEOUT_MS "${raw}": expected a positive integer of milliseconds.`);
+  }
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`Invalid LLM_ATTEMPT_TIMEOUT_MS "${raw}": expected a positive integer of milliseconds.`);
+  }
+  return value;
+}
+
 // Build a role -> model resolver for a given config and environment. Exported
 // for tests; the application uses getModel with config/models.json and process.env.
 export function createModelResolver(rawConfig: unknown, envSource: EnvSource) {
   const config = parseModelConfig(rawConfig);
   const env = parseEnvironment(envSource);
+  const timeoutMs = parseAttemptTimeout(envSource);
   if (env.LLM_FAKE === "1") {
     return (role: ModelRole): LanguageModelV4Like => createFakeModel(assertRole(role, config));
   }
@@ -96,14 +110,25 @@ export function createModelResolver(rawConfig: unknown, envSource: EnvSource) {
   return (role: ModelRole): LanguageModelV4Like => {
     const checkedRole = assertRole(role, config);
     const ids = config[checkedRole];
-    const models = ids.map(id => {
+    const candidates = ids.map(id => {
       const { provider } = splitModelId(id);
       const envKey = PROVIDER_ENV_KEYS[provider];
-      if (!env[envKey]) {
-        throw new Error(`Missing LLM API key for provider "${provider}": set ${envKey} (or set LLM_FAKE=1 for offline local models).`);
-      }
-      return languageModel(id);
+      return { id, provider, envKey, hasKey: Boolean(env[envKey]) };
     });
-    return createFallbackModel(models, `role "${checkedRole}"`);
+    const usable = candidates.filter(candidate => candidate.hasKey);
+    if (usable.length === 0) {
+      const first = candidates[0];
+      throw new Error(
+        `Missing LLM API key for provider "${first.provider}": set ${first.envKey} (or set LLM_FAKE=1 for offline local models).`
+        + ` No configured model for role "${checkedRole}" has a key.`,
+      );
+    }
+    for (const candidate of candidates) {
+      if (!candidate.hasKey) {
+        console.warn(`Skipping LLM model "${candidate.id}" for role "${checkedRole}": missing API key ${candidate.envKey}.`);
+      }
+    }
+    const models = usable.map(candidate => languageModel(candidate.id));
+    return createFallbackModel(models, `role "${checkedRole}"`, { timeoutMs });
   };
 }

@@ -70,19 +70,25 @@ describe("extract under LLM_FAKE=1", () => {
   });
 
   it("returns a usable fallback instead of throwing on model or key failure", async () => {
-    vi.stubEnv("LLM_FAKE", "0");
-    vi.stubEnv("GOOGLE_AI_STUDIO_KEY", "");
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
-    vi.stubEnv("OPENAI_API_KEY", "");
-    const result = await extract({ text: "Tan dog with a white chest." });
-    expect(result).toEqual({
-      attributes: { species: "dog", colours: ["tan"], markings: ["white chest"], size: "medium" },
-      source: "fallback",
-    });
-    expect(extractionResult.parse(result)).toEqual(result);
-    const photoOnly = await extract({ photoId: "00000000-0000-4000-8000-000000000093" });
-    expect(photoOnly.source).toBe("fallback");
-    expect(photoOnly.attributes).toEqual({ species: "unknown", colours: [], markings: [], size: "unknown" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      vi.stubEnv("LLM_FAKE", "0");
+      vi.stubEnv("GOOGLE_AI_STUDIO_KEY", "");
+      vi.stubEnv("ANTHROPIC_API_KEY", "");
+      vi.stubEnv("OPENAI_API_KEY", "");
+      const result = await extract({ text: "Tan dog with a white chest." });
+      expect(result).toEqual({
+        attributes: { species: "dog", colours: ["tan"], markings: ["white chest"], size: "medium" },
+        source: "fallback",
+      });
+      expect(extractionResult.parse(result)).toEqual(result);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/LLM extraction failed; using heuristic fallback/));
+      const photoOnly = await extract({ photoId: "00000000-0000-4000-8000-000000000093" });
+      expect(photoOnly.source).toBe("fallback");
+      expect(photoOnly.attributes).toEqual({ species: "unknown", colours: [], markings: [], size: "unknown" });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("rejects a request with neither text nor photo", async () => {

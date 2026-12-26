@@ -1,5 +1,5 @@
 import { generateText } from "ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import config from "@/config/models.json";
 import { createModelResolver, parseModelConfig } from "./registry";
 import { getModel } from "./index";
@@ -66,6 +66,44 @@ describe("model registry", () => {
       .toThrow(/Missing LLM API key for provider "google": set GOOGLE_AI_STUDIO_KEY/);
     const resolver = createModelResolver({ extraction: ["google:test"], agent: ["google:test"] }, envWithKeys);
     expect(() => resolver("other" as never)).toThrow(/Unknown LLM role "other"/);
+  });
+
+  it("skips providers with missing keys when another configured model has one", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const resolver = createModelResolver(
+        { extraction: ["google:first", "anthropic:second"], agent: ["google:agent-first", "openai:agent-second"] },
+        { LLM_FAKE: "0", ANTHROPIC_API_KEY: "anthropic-test-key", OPENAI_API_KEY: "openai-test-key" },
+      );
+      const extraction = resolver("extraction");
+      const agent = resolver("agent");
+      expect(extraction).toMatchObject({ provider: "anthropic.messages", modelId: "second" });
+      expect(agent).toMatchObject({ provider: "openai.responses", modelId: "agent-second" });
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/Skipping LLM model "google:first".*GOOGLE_AI_STUDIO_KEY/));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("throws when no configured model for a role has a key", () => {
+    expect(() => createModelResolver(
+      { extraction: ["google:first", "anthropic:second"], agent: ["google:test"] },
+      { LLM_FAKE: "0" },
+    )("extraction")).toThrow(/Missing LLM API key for provider "google": set GOOGLE_AI_STUDIO_KEY/);
+  });
+
+  it("accepts a configurable per-attempt timeout from the environment and rejects bad values", () => {
+    const resolver = createModelResolver(
+      { extraction: ["anthropic:one", "anthropic:two"], agent: ["anthropic:one"] },
+      { ...envWithKeys, LLM_ATTEMPT_TIMEOUT_MS: "250" },
+    );
+    expect(resolver("extraction").provider).toBe("anthropic.messages");
+    for (const value of ["soon", "0", "-5", "1.5"]) {
+      expect(() => createModelResolver(
+        { extraction: ["anthropic:one"], agent: ["anthropic:one"] },
+        { ...envWithKeys, LLM_ATTEMPT_TIMEOUT_MS: value },
+      )).toThrow(/Invalid LLM_ATTEMPT_TIMEOUT_MS/);
+    }
   });
 
   it("rejects an invalid LLM_FAKE value and extra config roles", () => {

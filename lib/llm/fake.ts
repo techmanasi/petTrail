@@ -11,6 +11,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export const MAX_FAKE_ARRAY_ITEMS = 32;
+
 function promptText(options: CallOptions, includeSystem = false): string {
   const parts: string[] = [];
   for (const message of options.prompt) {
@@ -58,7 +60,10 @@ function fillSchema(schema: unknown, prompt: string): unknown {
     return result;
   }
   if (declaredType === "array") {
-    const minItems = typeof schema.minItems === "number" ? Math.min(schema.minItems, 3) : 0;
+    const requested = typeof schema.minItems === "number" && Number.isFinite(schema.minItems)
+      ? Math.floor(schema.minItems)
+      : 0;
+    const minItems = Math.min(Math.max(0, requested), MAX_FAKE_ARRAY_ITEMS);
     if (minItems <= 0) return [];
     return Array.from({ length: minItems }, () => fillSchema(schema.items, prompt));
   }
@@ -75,9 +80,6 @@ function fakeAnswer(options: CallOptions, role: ModelRole): string {
   if (responseFormat?.type === "json") {
     const schema = isRecord(responseFormat.schema) ? responseFormat.schema : {};
     return JSON.stringify(fillSchema(schema, user));
-  }
-  if (/\b(?:extract|species|colours|markings|pet attributes)\b/i.test(user)) {
-    return JSON.stringify(heuristicAttributes(user));
   }
   return `Deterministic fake response for ${role}.`;
 }
