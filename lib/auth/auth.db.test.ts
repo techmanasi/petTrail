@@ -43,6 +43,50 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("auth database", () => {
       .rejects.toMatchObject({ status: 409, code: "login_taken" });
   });
 
+  it("leaves the guest unlinked when sign-up fails on a taken login", async () => {
+    const used = login();
+    await signUpIn(tx, request(), { login: used, password: "test-password-1" });
+    const guest = await getOrCreateGuestIn(tx, request());
+    // The failed statement aborts the surrounding transaction; isolate it so the
+    // guest row can be inspected afterwards.
+    await tx.query("SAVEPOINT before_taken_login");
+    await expect(signUpIn(tx, request(`pettrail_guest=${guest.cookie!.value}`),
+      { login: used, password: "other-password" })).rejects.toMatchObject({ status: 409 });
+    await tx.query("ROLLBACK TO SAVEPOINT before_taken_login");
+    // The failed carry-over must not have touched the guest row.
+    const left = await tx.query("SELECT owner_id FROM guests WHERE id = $1", [guest.guest.id]);
+    expect(left.rows[0].owner_id).toBeNull();
+  });
+
+  it("refuses an owner past its retention date to sign in or hold a session", async () => {
+    const account = await signUpIn(tx, request(), { login: login(), password: "test-password-1" });
+    const withSession = request(`pettrail_session=${account.cookie.value}`);
+    expect(await currentOwnerIn(tx, withSession)).toEqual(account.owner);
+    await tx.query("UPDATE owners SET retention_until = now() - interval '1 second' WHERE id = $1", [account.owner.id]);
+    expect(await currentOwnerIn(tx, withSession)).toBeNull();
+    await expect(signInIn(tx, request(), { login: account.owner.login, password: "test-password-1" }))
+      .rejects.toMatchObject({ status: 401, code: "invalid_credentials" });
+  });
+
+  it("gives an upgraded guest's cookie a fresh guest instead of the owner-linked one", async () => {
+    const guest = await getOrCreateGuestIn(tx, request());
+    const account = await signUpIn(tx, request(`pettrail_guest=${guest.cookie!.value}`),
+      { login: login(), password: "test-password-1" });
+    // The same cookie must no longer act as the owner-linked guest.
+    const again = await getOrCreateGuestIn(tx, request(`pettrail_guest=${guest.cookie!.value}`));
+    expect(again.guest.id).not.toBe(guest.guest.id);
+    expect(again.guest.id).not.toBe(null);
+    expect(again.cookie?.name).toBe("pettrail_guest");
+    const linked = await tx.query("SELECT owner_id FROM guests WHERE id = $1", [guest.guest.id]);
+    expect(linked.rows[0].owner_id).toBe(account.owner.id);
+  });
+
+  it("treats a malformed cookie value as absent instead of crashing", async () => {
+    expect(await currentOwnerIn(tx, request("pettrail_session=%"))).toBeNull();
+    const created = await getOrCreateGuestIn(tx, request("pettrail_guest=%"));
+    expect(created.cookie?.name).toBe("pettrail_guest");
+  });
+
   it("reuses one guest per cookie and creates one when there is none", async () => {
     const first = await getOrCreateGuestIn(tx, request());
     expect(first.cookie?.name).toBe("pettrail_guest");
@@ -119,6 +163,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("auth database", () => {
     const session = await signInIn(tx, request(), credentials);
     expect(session.owner).toEqual(created.owner);
     expect(await currentOwnerIn(tx, request(`pettrail_session=${session.cookie.value}`))).toEqual(created.owner);
+  });
+
+  it("answers 404 for a malformed pet id instead of a database error", async () => {
+    const account = await signUpIn(tx, request(), { login: login(), password: "test-password-1" });
+    const withSession = request(`pettrail_session=${account.cookie.value}`);
+    expect(await isPetOwner(tx, "not-a-uuid", account.owner.id)).toBe(false);
+    await expect(ensurePetOwner(tx, "not-a-uuid", account.owner.id))
+      .rejects.toMatchObject({ status: 404, code: "not_found" });
+    await expect(requirePetOwner(tx, withSession, "not-a-uuid"))
+      .rejects.toMatchObject({ status: 404, code: "not_found" });
   });
 
   it("builds AuthError statuses the HTTP adapters can map", async () => {
