@@ -1,0 +1,56 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "ownerId": "00000000-0000-4000-8000-000000000011",
+    "name": "Pip",
+    "species": "cat",
+    "outdoorAccess": "indoor",
+    "description": "Grey cat with a white tail tip.",
+    "attributes": {
+      "species": "cat",
+      "colours": [
+        "grey"
+      ],
+      "markings": [
+        "white tail tip"
+      ],
+      "size": "small"
+    },
+    "lastSeen": {
+      "lat": 12.34,
+      "lon": 45.67
+    },
+    "lastSeenAt": "2026-12-26T08:00:00Z",
+    "generalArea": "Paper Park",
+    "status": "lost",
+    "falseAlertRate": 0.1,
+    "retentionUntil": "2027-01-31T00:00:00Z"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "ownerId": "00000000-0000-4000-8000-000000000012",
+    "name": "Comet",
+    "species": "dog",
+    "outdoorAccess": "outdoor",
+    "description": "Tan dog with a white chest.",
+    "attributes": {
+      "species": "dog",
+      "colours": [
+        "tan"
+      ],
+      "markings": [
+        "white chest"
+      ],
+      "size": "medium"
+    },
+    "lastSeen": {
+      "lat": 12.32,
+      "lon": 45.69
+    },
+    "lastSeenAt": "2026-12-26T08:00:00Z",
+    "generalArea": "Lantern Square",
+    "status": "lost",
+    "falseAlertRate": 0.1,
+    "retentionUntil": "2027-01-31T00:00:00Z"
+  }
+]

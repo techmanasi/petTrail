@@ -9,3 +9,11 @@ spikes/lambda_embed/response.json
 .env
 .env.*
 !.env.example
+
+node_modules/
+.next/
+*.tsbuildinfo
+playwright-report/
+test-results/
+coverage/
+graft/.cache/

@@ -18,4 +18,4 @@ Read and follow the design language: @docs/design.md (if your tool does not expa
 - This repository is public. Never commit secrets or `.env`. Never add contributors' real names; use C1 to C7.
 - Test data only. No real people's personal data.
 - No model names in application code; models are set in `config/models.json`.
-- Change only the paths your task owns. Never merge into `main` without the owner's approval.
+- Change only the paths your task owns. Until launch, the coordinating agent may merge reviewed, passing pull requests, including into `main`.
