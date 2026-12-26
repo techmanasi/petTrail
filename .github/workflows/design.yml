@@ -1,0 +1,16 @@
+name: Design check
+
+on: [push, pull_request]
+
+jobs:
+  design:
+    name: Design tokens and rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Zero-dependency script, so no npm ci is needed. The same rules are also
+      # asserted by tools/design-check/design-check.test.ts in `npm test`.
+      - run: node tools/design-check/design-check.mjs
