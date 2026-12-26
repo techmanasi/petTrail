@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light;
+
+  /* Colour tokens (docs/design.md) */
+  --ink: #14161a;
+  --paper: #f1f2ee;
+  --flyer: #ffe23d;
+  --trail: #1f46c7;
+  --muted: #50545c;
+  --rule: #c9ccc4;
+  --slot: #dfe1da;
+  --field: #ffffff;
+  --map-ground: #e4e6df;
+  --map-park: #cbd6c4;
+
+  /* Type stacks (wired to next/font variables in app/layout.tsx) */
+  --type-display: var(--font-display), "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --type-body: var(--font-body), "IBM Plex Sans", sans-serif;
+  --type-data: var(--font-data), "IBM Plex Mono", monospace;
+
+  /* Type scale */
+  --text-masthead: 88px;
+  --text-title: 48px;
+  --text-heading: 26px;
+  --text-button: 22px;
+  --text-body: 15px;
+  --text-data: 12px;
+  --text-data-sm: 11px;
+
+  /* Layout & border metrics */
+  --frame-width: 390px;
+  --frame-height: 844px;
+  --gutter-x: 20px;
+  --border-width: 2px;
+  --touch-min: 44px;
+  --control-height: 48px;
+  --primary-height: 50px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--type-body);
+  font-size: var(--text-body);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--trail);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--trail);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
