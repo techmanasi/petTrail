@@ -39,6 +39,10 @@ services:
     profiles: ["embed"]
     build: ./services/embed
     expose: ["8100"]
+    environment:
+      MODEL_PATH: /models/model.onnx
+    volumes:
+      - ${EMBED_MODEL_FILE:-./spikes/lambda_embed/model/onnx/model_int8_safe.onnx}:/models/model.onnx:ro
 volumes:
   photo-data:
   db-data:
