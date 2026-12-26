@@ -78,6 +78,15 @@ describe("design tokens and CSS rules", () => {
     );
     expect(radiusMatches.every((val) => val === "0" || val === "50%")).toBe(true);
   });
+
+  it("pins Screen action to its own bottom row, enforces 44px chip width, and wraps long message bodies", () => {
+    expect(componentsCss).toMatch(/\.pt-screen\s*\{[^}]*height:\s*100dvh;/);
+    expect(componentsCss).toMatch(/\.pt-screen-body\s*\{[^}]*overflow-y:\s*auto;/);
+    expect(componentsCss).not.toMatch(/\.pt-screen-action\s*\{[^}]*margin-top:\s*auto;/);
+    expect(componentsCss).toMatch(/\.pt-chip\s*\{[^}]*min-width:\s*var\(--touch-min\);/);
+    expect(componentsCss).toMatch(/\.pt-chip\s*\{[^}]*min-height:\s*var\(--touch-min\);/);
+    expect(componentsCss).toMatch(/\.pt-message-body\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+  });
 });
 
 describe("shared UI components", () => {
@@ -105,26 +114,50 @@ describe("shared UI components", () => {
     expect(unselected).toContain('aria-pressed="false"');
   });
 
-  it("renders TextField with matched label, hint, error, and multiline support", () => {
+  it("renders TextField with matched label, hint, error, and native input/textarea props", () => {
     const inputHtml = renderToStaticMarkup(
       <TextField
         id="pet-name"
         label="Pet name"
         hint="Test data only"
         error="Name is required"
+        type="date"
+        min="2026-01-01"
+        max="2026-12-31"
+        autoComplete="off"
+        inputMode="numeric"
       />,
     );
     expect(inputHtml).toContain('<label class="pt-field-label" for="pet-name">Pet name</label>');
     expect(inputHtml).toContain('id="pet-name"');
+    expect(inputHtml).toContain('type="date"');
+    expect(inputHtml).toContain('min="2026-01-01"');
+    expect(inputHtml).toContain('max="2026-12-31"');
+    expect(inputHtml).toMatch(/autoComplete="off"/i);
+    expect(inputHtml).toMatch(/inputMode="numeric"/i);
     expect(inputHtml).toContain('aria-describedby="pet-name-hint pet-name-error"');
     expect(inputHtml).toContain('aria-invalid="true"');
     expect(inputHtml).toContain('role="alert"');
 
     const areaHtml = renderToStaticMarkup(
-      <TextField id="notes" label="Notes" multiline rows={4} />,
+      <TextField
+        id="notes"
+        label="Notes"
+        hint="Include markings"
+        error="Describe what you saw"
+        multiline
+        rows={4}
+        autoComplete="off"
+        inputMode="text"
+      />,
     );
     expect(areaHtml).toContain("<textarea");
     expect(areaHtml).toContain('rows="4"');
+    expect(areaHtml).toMatch(/autoComplete="off"/i);
+    expect(areaHtml).toMatch(/inputMode="text"/i);
+    expect(areaHtml).toContain('aria-describedby="notes-hint notes-error"');
+    expect(areaHtml).toContain('aria-invalid="true"');
+    expect(areaHtml).toContain('role="alert"');
   });
 
   it("renders FlyerHeader tones and sizes", () => {
@@ -142,7 +175,7 @@ describe("shared UI components", () => {
     expect(ink).toContain("<h2");
   });
 
-  it("renders PhotoSlot empty, clickable, and populated states", () => {
+  it("renders PhotoSlot empty, clickable, upload, and populated states without nested controls", () => {
     const empty = renderToStaticMarkup(<PhotoSlot label="Face" caption="Optional" />);
     expect(empty).toContain("<figure");
     expect(empty).toContain("Face");
@@ -151,6 +184,17 @@ describe("shared UI components", () => {
     const button = renderToStaticMarkup(<PhotoSlot label="Side" onClick={() => {}} />);
     expect(button).toContain("<button");
     expect(button).toContain('aria-label="Side"');
+    expect(button).not.toContain("<input");
+
+    const upload = renderToStaticMarkup(
+      <PhotoSlot id="face-upload" label="Face" caption="Optional" name="face" upload />,
+    );
+    expect(upload).toContain('<label class="pt-photo-slot pt-photo-slot-square" for="face-upload">');
+    expect(upload).toContain('id="face-upload"');
+    expect(upload).toContain('type="file"');
+    expect(upload).toContain('name="face"');
+    expect(upload).toContain('accept="image/*"');
+    expect(upload).not.toContain("<button");
 
     const populated = renderToStaticMarkup(
       <PhotoSlot label="Owner photo" src="data:image/png;base64,AA==" alt="Grey cat" />,
@@ -159,17 +203,25 @@ describe("shared UI components", () => {
     expect(populated).toContain('alt="Grey cat"');
   });
 
-  it("renders MapPin, SearchRing, and Trail with accessible status text", () => {
+  it("renders MapPin, SearchRing, and Trail with status words by default and number + status together", () => {
     const confirmedPin = renderToStaticMarkup(<MapPin number={1} status="confirmed" />);
     expect(confirmedPin).toContain("pt-map-pin-confirmed");
-    expect(confirmedPin).toContain("Confirmed sighting");
+    expect(confirmedPin).toContain('<span class="sr-only">Sighting 1, Confirmed sighting</span>');
+    expect(confirmedPin).toContain('<span class="pt-map-pin-status" aria-hidden="true">Confirmed sighting</span>');
+
+    const hiddenStatusPin = renderToStaticMarkup(
+      <MapPin number={3} status="pending" showStatus={false} />,
+    );
+    expect(hiddenStatusPin).toContain('<span class="sr-only">Sighting 3, Waiting for owner</span>');
+    expect(hiddenStatusPin).not.toContain("pt-map-pin-status");
 
     const pendingPin = renderToStaticMarkup(
-      <MapPin number={2} status="pending" showStatus onClick={() => {}} />,
+      <MapPin number={2} status="pending" onClick={() => {}} />,
     );
     expect(pendingPin).toContain("<button");
+    expect(pendingPin).toContain('aria-label="Sighting 2, Waiting for owner"');
     expect(pendingPin).toContain("pt-map-pin-pending");
-    expect(pendingPin).toContain("Waiting for owner");
+    expect(pendingPin).toContain('<span class="pt-map-pin-status" aria-hidden="true">Waiting for owner</span>');
 
     const ring = renderToStaticMarkup(<SearchRing radiusMetres={400} />);
     expect(ring).toContain("400 m");
@@ -223,11 +275,16 @@ describe("shared UI components", () => {
     expect(html).toContain("pt-screen-action");
   });
 
-  it("renders the component gallery page", () => {
+  it("renders the component gallery page with distinct comparison photos", () => {
     const html = renderToStaticMarkup(<GalleryPage />);
     expect(html).toContain("U0 Component Gallery");
     expect(html).toContain("--flyer");
     expect(html).toContain("Possible match, not certain");
     expect(html).toContain("Save and continue");
+
+    const imgMatches = [...html.matchAll(/<img[^>]*src="([^"]+)"[^>]*alt="([^"]+)"/g)];
+    expect(imgMatches).toHaveLength(2);
+    expect(imgMatches[0][1]).not.toBe(imgMatches[1][1]);
+    expect(imgMatches[0][2]).not.toBe(imgMatches[1][2]);
   });
 });

@@ -85,7 +85,7 @@ Secondary action button (transparent background, 2 px `--ink` border, 48 px min 
 | `...rest` | `ButtonHTMLAttributes<HTMLButtonElement>` | — | Supports `onClick`, `disabled`, `aria-*`, `className`, `children` |
 
 ### `ChoiceChip`
-Toggle/choice button (`44px` min height, 2 px `--ink` border; selected uses `--ink` fill and `--flyer` text).
+Toggle/choice button (`44x44px` minimum touch target, 2 px `--ink` border; selected uses `--ink` fill and `--flyer` text).
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -103,14 +103,13 @@ Accessible labelled input or textarea (`--field` fill, 2 px `--ink` border, 48 p
 | `label` | `string` | required | Bold label rendered via `<label htmlFor>` |
 | `id` | `string` | auto (`useId()`) | Control `id` |
 | `multiline` | `boolean` | `false` | Renders `<textarea>` when `true`, `<input>` otherwise |
-| `rows` | `number` | `3` | Row count when `multiline` is `true` |
+| `rows` | `number` | `3` | Row count when `multiline` is `true` (not accepted on single-line inputs) |
 | `hint` | `string` | `undefined` | Mono helper text linked via `aria-describedby` |
 | `error` | `string` | `undefined` | Validation message (`role="alert"`), sets `aria-invalid="true"` |
-| `onChange` | `ChangeEventHandler<HTMLInputElement \| HTMLTextAreaElement>` | `undefined` | Change handler |
-| `...rest` | standard input/textarea props | — | Supports `name`, `type`, `value`, `defaultValue`, `placeholder`, `required`, `disabled`, `readOnly`, `maxLength`, `autoComplete`, `inputMode`, `onBlur`, `onFocus`, `className` |
+| `...rest` | `InputHTMLAttributes<HTMLInputElement>` or `TextareaHTMLAttributes<HTMLTextAreaElement>` | — | Forwards native attributes for the active element (`type`, `min`, `max`, `step`, `autoComplete`, `inputMode`, `name`, `value`, `defaultValue`, `placeholder`, `required`, `disabled`, `readOnly`, `maxLength`, `onChange`, `onBlur`, `onFocus`, `className` on wrapper) |
 
 ### `PhotoSlot`
-Photo placeholder (`--slot` fill, mono label) or image container with a mono label bar.
+Photo placeholder (`--slot` fill, mono label) or image container with a mono label bar. Supports display (`<figure>`), action (`<button>` via `onClick`), and upload (`<label>` with a single `<input type="file">`) modes without nesting interactive controls.
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -119,20 +118,26 @@ Photo placeholder (`--slot` fill, mono label) or image container with a mono lab
 | `alt` | `string` | `label` | Accessible alt text when `src` is present |
 | `caption` | `string` | `undefined` | Secondary mono text (e.g. `"Optional"` or timestamp) |
 | `aspect` | `"square" \| "landscape" \| "portrait"` | `"square"` | Frame aspect ratio (`1/1`, `4/3`, `3/4`) |
-| `onClick` | `() => void` | `undefined` | When set, renders as `<button type="button">`; otherwise `<figure>` |
-| `children` | `ReactNode` | `undefined` | Optional child content (such as a file input) |
+| `onClick` | `() => void` | `undefined` | Renders as `<button type="button">`; mutually exclusive with upload props |
+| `upload` | `boolean` | `false` | Forces upload mode (`<label>` + `<input type="file">`); also implied when `id`, `name`, `accept`, `disabled`, `onChange`, or `onFileSelect` is set |
+| `id` | `string` | auto (`useId()`) | File input `id` in upload mode |
+| `name` | `string` | `undefined` | File input `name` in upload mode |
+| `accept` | `string` | `"image/*"` | Accepted file types in upload mode |
+| `disabled` | `boolean` | `false` | Disables the file input in upload mode |
+| `onFileSelect` | `(file: File \| null) => void` | `undefined` | Called with the first selected `File` (or `null`) in upload mode |
+| `onChange` | `ChangeEventHandler<HTMLInputElement>` | `undefined` | Native file input change handler in upload mode |
 | `className` | `string` | `undefined` | Optional extra class name |
 
 ### `MapPin`
-Numbered circular map marker (`--ink` = confirmed, `--flyer` = waiting for owner). Always provides the status in words via `.sr-only` or visible text.
+Numbered circular map marker (`--ink` = confirmed, `--flyer` = waiting for owner). Exposes both the pin number and status words together in both static and clickable pins, and shows the status words visibly by default.
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `number` | `number \| string` | required | Number displayed inside the circle |
 | `status` | `"confirmed" \| "pending"` | required | `"confirmed"` = ink fill; `"pending"` = yellow fill |
 | `label` | `string` | `"Sighting <number>, <status>"` | Custom accessible label |
-| `showStatus` | `boolean` | `false` | Renders the status words visibly next to the pin |
-| `onClick` | `() => void` | `undefined` | When set, wraps the pin in a 44x44 px `<button>` target |
+| `showStatus` | `boolean` | `true` | Renders the status words visibly next to the pin |
+| `onClick` | `() => void` | `undefined` | When set, wraps the pin (and visible status) in a `<button>` target (at least 44x44 px) |
 | `className` | `string` | `undefined` | Optional extra class name |
 
 ### `SearchRing`
@@ -181,7 +186,7 @@ Timed agent log row: mono time, `--trail` tool name, and one plain sentence of r
 | `className` | `string` | `undefined` | Optional extra class name |
 
 ### `MessageBubble`
-Chat message with 2 px `--ink` border: own messages in `--flyer` aligned right, others in `--field` aligned left.
+Chat message with 2 px `--ink` border: own messages in `--flyer` aligned right, others in `--field` aligned left. Message body uses `overflow-wrap: anywhere` so long URLs and identifiers wrap inside the bubble.
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |

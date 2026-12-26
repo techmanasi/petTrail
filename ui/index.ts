@@ -32,7 +32,11 @@ export { SecondaryButton } from "./SecondaryButton";
 export type { SecondaryButtonProps } from "./SecondaryButton";
 
 export { TextField } from "./TextField";
-export type { TextFieldProps } from "./TextField";
+export type {
+  MultiLineTextFieldProps,
+  SingleLineTextFieldProps,
+  TextFieldProps,
+} from "./TextField";
 
 export { Trail } from "./Trail";
 export type { TrailProps } from "./Trail";

@@ -16,7 +16,7 @@ export function MapPin({
   number,
   status,
   label,
-  showStatus = false,
+  showStatus = true,
   onClick,
   className,
 }: MapPinProps) {
@@ -40,10 +40,12 @@ export function MapPin({
           aria-label={accessibleLabel}
         >
           {pinCircle}
+          {showStatus ? (
+            <span className="pt-map-pin-status" aria-hidden="true">
+              {statusText}
+            </span>
+          ) : null}
         </button>
-        {showStatus ? (
-          <span className="pt-map-pin-status">{statusText}</span>
-        ) : null}
       </span>
     );
   }
@@ -51,11 +53,12 @@ export function MapPin({
   return (
     <span className={wrapClasses}>
       {pinCircle}
+      <span className="sr-only">{accessibleLabel}</span>
       {showStatus ? (
-        <span className="pt-map-pin-status">{statusText}</span>
-      ) : (
-        <span className="sr-only">{accessibleLabel}</span>
-      )}
+        <span className="pt-map-pin-status" aria-hidden="true">
+          {statusText}
+        </span>
+      ) : null}
     </span>
   );
 }

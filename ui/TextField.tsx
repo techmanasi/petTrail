@@ -1,106 +1,101 @@
 import { useId } from "react";
-import type { ChangeEventHandler, FocusEventHandler, HTMLAttributes, HTMLInputTypeAttribute } from "react";
+import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
-export interface TextFieldProps {
+interface TextFieldBaseProps {
   label: string;
-  id?: string;
-  name?: string;
-  type?: HTMLInputTypeAttribute;
-  value?: string;
-  defaultValue?: string;
-  placeholder?: string;
   hint?: string;
   error?: string;
-  multiline?: boolean;
-  rows?: number;
-  required?: boolean;
-  disabled?: boolean;
-  readOnly?: boolean;
-  maxLength?: number;
-  autoComplete?: string;
-  inputMode?: HTMLAttributes<HTMLElement>["inputMode"];
-  onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
-  onBlur?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
-  onFocus?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   className?: string;
 }
 
-export function TextField({
-  label,
-  id,
-  name,
-  type = "text",
-  value,
-  defaultValue,
-  placeholder,
-  hint,
-  error,
-  multiline = false,
-  rows = 3,
-  required,
-  disabled,
-  readOnly,
-  maxLength,
-  autoComplete,
-  inputMode,
-  onChange,
-  onBlur,
-  onFocus,
-  className,
-}: TextFieldProps) {
+export type SingleLineTextFieldProps = TextFieldBaseProps &
+  Omit<InputHTMLAttributes<HTMLInputElement>, "children"> & {
+    multiline?: false;
+    rows?: never;
+  };
+
+export type MultiLineTextFieldProps = TextFieldBaseProps &
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "children"> & {
+    multiline: true;
+  };
+
+export type TextFieldProps = SingleLineTextFieldProps | MultiLineTextFieldProps;
+
+export function TextField(props: TextFieldProps) {
   const generatedId = useId();
+  const { label, hint, error, className, id } = props;
   const fieldId = id ?? generatedId;
   const hintId = hint ? `${fieldId}-hint` : undefined;
   const errorId = error ? `${fieldId}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
   const wrapperClass = className ? `pt-field ${className}` : "pt-field";
+
+  let control: ReactNode;
+  if (props.multiline) {
+    const {
+      multiline: _multiline,
+      rows = 3,
+      "aria-describedby": callerDescribedBy,
+      "aria-invalid": callerInvalid,
+      ...rest
+    } = props;
+    delete (rest as Partial<TextFieldBaseProps>).label;
+    delete (rest as Partial<TextFieldBaseProps>).hint;
+    delete (rest as Partial<TextFieldBaseProps>).error;
+    delete (rest as Partial<TextFieldBaseProps>).className;
+    delete (rest as { id?: string }).id;
+    void _multiline;
+
+    const describedBy =
+      [hintId, errorId, callerDescribedBy].filter(Boolean).join(" ") || undefined;
+
+    control = (
+      <textarea
+        {...rest}
+        id={fieldId}
+        rows={rows}
+        className="pt-field-control pt-field-textarea"
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : callerInvalid}
+      />
+    );
+  } else {
+    const {
+      multiline: _multiline,
+      rows: _rows,
+      type = "text",
+      "aria-describedby": callerDescribedBy,
+      "aria-invalid": callerInvalid,
+      ...rest
+    } = props;
+    delete (rest as Partial<TextFieldBaseProps>).label;
+    delete (rest as Partial<TextFieldBaseProps>).hint;
+    delete (rest as Partial<TextFieldBaseProps>).error;
+    delete (rest as Partial<TextFieldBaseProps>).className;
+    delete (rest as { id?: string }).id;
+    void _multiline;
+    void _rows;
+
+    const describedBy =
+      [hintId, errorId, callerDescribedBy].filter(Boolean).join(" ") || undefined;
+
+    control = (
+      <input
+        {...rest}
+        id={fieldId}
+        type={type}
+        className="pt-field-control"
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : callerInvalid}
+      />
+    );
+  }
 
   return (
     <div className={wrapperClass}>
       <label className="pt-field-label" htmlFor={fieldId}>
         {label}
       </label>
-      {multiline ? (
-        <textarea
-          id={fieldId}
-          name={name}
-          className="pt-field-control pt-field-textarea"
-          value={value}
-          defaultValue={defaultValue}
-          placeholder={placeholder}
-          rows={rows}
-          required={required}
-          disabled={disabled}
-          readOnly={readOnly}
-          maxLength={maxLength}
-          aria-describedby={describedBy}
-          aria-invalid={error ? true : undefined}
-          onChange={onChange}
-          onBlur={onBlur}
-          onFocus={onFocus}
-        />
-      ) : (
-        <input
-          id={fieldId}
-          name={name}
-          type={type}
-          className="pt-field-control"
-          value={value}
-          defaultValue={defaultValue}
-          placeholder={placeholder}
-          required={required}
-          disabled={disabled}
-          readOnly={readOnly}
-          maxLength={maxLength}
-          autoComplete={autoComplete}
-          inputMode={inputMode}
-          aria-describedby={describedBy}
-          aria-invalid={error ? true : undefined}
-          onChange={onChange}
-          onBlur={onBlur}
-          onFocus={onFocus}
-        />
-      )}
+      {control}
       {hint ? (
         <span id={hintId} className="pt-field-hint">
           {hint}

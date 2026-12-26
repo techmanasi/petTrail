@@ -1,26 +1,42 @@
-import type { ReactNode } from "react";
+import { useId } from "react";
+import type { ChangeEventHandler } from "react";
 
-export interface PhotoSlotProps {
+interface PhotoSlotBaseProps {
   label: string;
   src?: string | null;
   alt?: string;
   caption?: string;
   aspect?: "square" | "landscape" | "portrait";
-  onClick?: () => void;
   className?: string;
-  children?: ReactNode;
 }
 
-export function PhotoSlot({
-  label,
-  src,
-  alt,
-  caption,
-  aspect = "square",
-  onClick,
-  className,
-  children,
-}: PhotoSlotProps) {
+export type PhotoSlotProps = PhotoSlotBaseProps &
+  (
+    | {
+        onClick: () => void;
+        upload?: never;
+        id?: never;
+        name?: never;
+        accept?: never;
+        disabled?: never;
+        onChange?: never;
+        onFileSelect?: never;
+      }
+    | {
+        onClick?: never;
+        upload?: boolean;
+        id?: string;
+        name?: string;
+        accept?: string;
+        disabled?: boolean;
+        onChange?: ChangeEventHandler<HTMLInputElement>;
+        onFileSelect?: (file: File | null) => void;
+      }
+  );
+
+export function PhotoSlot(props: PhotoSlotProps) {
+  const { label, src, alt, caption, aspect = "square", className } = props;
+  const generatedId = useId();
   const hasImage = Boolean(src);
   const classes = [
     "pt-photo-slot",
@@ -33,7 +49,7 @@ export function PhotoSlot({
 
   const inner = (
     <>
-      <div className="pt-photo-slot-frame">
+      <span className="pt-photo-slot-frame">
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="pt-photo-slot-img" src={src} alt={alt ?? label} />
@@ -43,27 +59,61 @@ export function PhotoSlot({
             {caption ? <span className="pt-photo-slot-caption">{caption}</span> : null}
           </>
         )}
-        {children}
-      </div>
+      </span>
       {hasImage ? (
-        <div className="pt-photo-slot-bar">
+        <span className="pt-photo-slot-bar">
           <span className="pt-photo-slot-label">{label}</span>
           {caption ? <span className="pt-photo-slot-caption">{caption}</span> : null}
-        </div>
+        </span>
       ) : null}
     </>
   );
 
-  if (onClick) {
+  if (props.onClick) {
     return (
       <button
         type="button"
         className={classes}
-        onClick={onClick}
+        onClick={props.onClick}
         aria-label={caption ? `${label}: ${caption}` : label}
       >
         {inner}
       </button>
+    );
+  }
+
+  const isUpload =
+    props.upload === true ||
+    (props.upload !== false &&
+      Boolean(
+        props.onChange ||
+          props.onFileSelect ||
+          props.accept ||
+          props.name ||
+          props.id ||
+          props.disabled !== undefined,
+      ));
+
+  if (isUpload) {
+    const inputId = props.id ?? generatedId;
+    const handleChange: ChangeEventHandler<HTMLInputElement> = (event) => {
+      props.onChange?.(event);
+      props.onFileSelect?.(event.currentTarget.files?.[0] ?? null);
+    };
+
+    return (
+      <label className={classes} htmlFor={inputId}>
+        <input
+          id={inputId}
+          name={props.name}
+          type="file"
+          accept={props.accept ?? "image/*"}
+          disabled={props.disabled}
+          className="pt-photo-slot-input"
+          onChange={handleChange}
+        />
+        {inner}
+      </label>
     );
   }
 
