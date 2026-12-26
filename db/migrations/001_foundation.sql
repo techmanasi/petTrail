@@ -37,7 +37,7 @@ CREATE TABLE pets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES owners ON DELETE CASCADE,
   name text NOT NULL, species species NOT NULL, outdoor_access outdoor_access NOT NULL DEFAULT 'unknown',
-  description text NOT NULL, attributes jsonb,
+  description text NOT NULL, approved_flyer_text text, attributes jsonb,
   status text NOT NULL DEFAULT 'lost' CHECK (status IN ('lost','found','reunited','unlisted')),
   last_seen_at timestamptz NOT NULL, lat latitude NOT NULL, lon longitude NOT NULL,
   general_area text NOT NULL, ownership_question text NOT NULL, ownership_answer_hash text NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE pets (
 CREATE TABLE sightings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   guest_id uuid REFERENCES guests ON DELETE CASCADE, owner_id uuid REFERENCES owners ON DELETE CASCADE,
-  reported_pet_id uuid REFERENCES pets ON DELETE CASCADE,
+  reported_pet_id uuid REFERENCES pets ON DELETE SET NULL,
   description text NOT NULL DEFAULT '', attributes jsonb,
   lat latitude NOT NULL, lon longitude NOT NULL, general_area text NOT NULL, seen_at timestamptz NOT NULL,
   status text NOT NULL DEFAULT 'unlisted' CHECK (status IN ('pending','confirmed','rejected','unlisted')),
@@ -75,6 +75,21 @@ CREATE TABLE match_candidates (
   UNIQUE (pet_id, sighting_id)
 );
 CREATE UNIQUE INDEX one_confirmed_pet ON match_candidates(sighting_id) WHERE decision='confirmed';
+-- The flyer target disappeared. A decision for another pet still applies.
+CREATE FUNCTION unlink_flyer() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  SELECT CASE
+    WHEN bool_or(decision = 'confirmed') THEN 'confirmed'
+    WHEN bool_or(decision = 'pending') THEN 'pending'
+    ELSE 'unlisted'
+  END INTO NEW.status
+  FROM match_candidates WHERE sighting_id = NEW.id AND pet_id <> OLD.reported_pet_id;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER unlink_flyer BEFORE UPDATE OF reported_pet_id ON sightings
+  FOR EACH ROW WHEN (OLD.reported_pet_id IS NOT NULL AND NEW.reported_pet_id IS NULL)
+  EXECUTE FUNCTION unlink_flyer();
+
 CREATE TABLE directory (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   kind text NOT NULL CHECK (kind IN ('volunteer','clinic','shelter')),
@@ -99,8 +114,8 @@ CREATE TABLE message_balances (
   reports_credited integer NOT NULL DEFAULT 0 CHECK (reports_credited >= 0), retention_until timestamptz NOT NULL
 );
 CREATE TABLE report_credits (
-  sighting_id uuid PRIMARY KEY REFERENCES sightings ON DELETE CASCADE,
-  guest_id uuid NOT NULL REFERENCES guests ON DELETE CASCADE, retention_until timestamptz NOT NULL
+  report_id uuid NOT NULL, guest_id uuid NOT NULL REFERENCES guests ON DELETE CASCADE,
+  PRIMARY KEY (guest_id, report_id)
 );
 CREATE TABLE alerts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_id uuid NOT NULL REFERENCES owners ON DELETE CASCADE,
