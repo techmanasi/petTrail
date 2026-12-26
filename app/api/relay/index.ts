@@ -1,5 +1,6 @@
+import type { Pool } from "pg";
 import type { CreditReport, SendGuestMessage } from "@/contracts/balance";
-import { NotImplemented } from "@/contracts/stub";
+import { getDefaultPool, HttpError } from "@/app/api/intake/shared";
 
 export const creditReport: CreditReport = async ({ guestId, reportId }, transaction) => {
   // Serialize credits per guest, including two concurrent first reports.
@@ -24,6 +25,35 @@ export const creditReport: CreditReport = async ({ guestId, reportId }, transact
   return result.rows[0];
 };
 
-export const sendGuestMessage: SendGuestMessage = () => {
-  throw new NotImplemented("B4 sendGuestMessage");
-};
+export function createGuestMessageSender(getPool: () => Promise<Pool>): SendGuestMessage {
+  return async ({ guestId, threadId, body }) => {
+  const pool = await getPool();
+  const transaction = await pool.connect();
+  try {
+    await transaction.query("BEGIN");
+    const thread = await transaction.query(
+      "SELECT guest_id, retention_until FROM relay_threads WHERE id = $1 FOR UPDATE", [threadId],
+    );
+    if (!thread.rowCount) throw new HttpError(404, "not_found", "Relay thread not found.");
+    if (thread.rows[0].guest_id !== guestId) throw new HttpError(403, "forbidden", "This is not a guest reporter thread.");
+    const balance = await transaction.query(
+      `UPDATE message_balances SET remaining = remaining - 1 WHERE guest_id = $1 AND remaining > 0
+       RETURNING remaining, reports_credited AS "reportsCredited"`, [guestId],
+    );
+    if (!balance.rowCount) throw new HttpError(403, "balance_exhausted", "Sign up to continue sending messages.");
+    await transaction.query(
+      "INSERT INTO messages (thread_id, sender, body, retention_until) VALUES ($1, 'reporter', $2, $3)",
+      [threadId, body, thread.rows[0].retention_until],
+    );
+    await transaction.query("COMMIT");
+    return balance.rows[0];
+  } catch (error) {
+    await transaction.query("ROLLBACK");
+    throw error;
+  } finally {
+    transaction.release();
+  }
+  };
+}
+
+export const sendGuestMessage = createGuestMessageSender(getDefaultPool);

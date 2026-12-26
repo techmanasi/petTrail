@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { relayHandlers } from "../default";
 
-export function GET(): never {
-  throw new NotImplemented("B4 listThreads");
-}
+export const GET = relayHandlers.listThreads;

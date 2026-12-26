@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { relayHandlers } from "../default";
 
-export function POST(): never {
-  throw new NotImplemented("B4 openThread");
-}
+export const POST = relayHandlers.openThread;
