@@ -1,7 +1,10 @@
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
-import { httpError } from "@/contracts/http";
 import type { Pet } from "@/contracts/domain";
+import { readApiError } from "@/app/_components/apiError";
+import { parseCoordinates } from "@/app/_components/locationHelpers";
+
+export { readApiError };
 
 export type Owner = NonNullable<ApiResponse<"currentOwner">>;
 export type ConsentRecord = ApiResponse<"listConsents">[number];
@@ -38,6 +41,7 @@ export interface LostFormErrors {
   description?: string;
   generalArea?: string;
   lastSeenAtLocal?: string;
+  location?: string;
   latText?: string;
   lonText?: string;
   ownershipQuestion?: string;
@@ -84,14 +88,18 @@ export function validateLostForm(values: LostFormValues): LostFormErrors {
   if (!localDateTimeToIso(values.lastSeenAtLocal)) {
     errors.lastSeenAtLocal = "Choose when your pet was last seen.";
   }
-  const lat = Number(values.latText);
-  if (!values.latText.trim() || Number.isNaN(lat) || lat < -90 || lat > 90) {
-    errors.latText = "Enter a latitude between -90 and 90, or use current location.";
+
+  const coords = parseCoordinates(values.latText, values.lonText);
+  if (coords.missingError) {
+    errors.location = coords.missingError;
   }
-  const lon = Number(values.lonText);
-  if (!values.lonText.trim() || Number.isNaN(lon) || lon < -180 || lon > 180) {
-    errors.lonText = "Enter a longitude between -180 and 180, or use current location.";
+  if (coords.latError) {
+    errors.latText = coords.latError;
   }
+  if (coords.lonError) {
+    errors.lonText = coords.lonError;
+  }
+
   if (!values.ownershipQuestion.trim()) {
     errors.ownershipQuestion = "Enter a question only the owner can answer.";
   }
@@ -108,6 +116,11 @@ export function buildCreatePetPayload(values: LostFormValues): CreatePetBody {
   const lastSeenAt = localDateTimeToIso(values.lastSeenAtLocal);
   if (!lastSeenAt) {
     throw new Error("Invalid last-seen date and time.");
+  }
+
+  const coords = parseCoordinates(values.latText, values.lonText);
+  if (!coords.point) {
+    throw new Error("Last-seen location is required.");
   }
 
   const consents: CreatePetBody["consents"] = [
@@ -136,10 +149,7 @@ export function buildCreatePetPayload(values: LostFormValues): CreatePetBody {
     outdoorAccess: values.outdoorAccess,
     description: values.description.trim(),
     generalArea: values.generalArea.trim(),
-    lastSeen: {
-      lat: Number(values.latText),
-      lon: Number(values.lonText),
-    },
+    lastSeen: coords.point,
     lastSeenAt,
     ownershipQuestion: values.ownershipQuestion.trim(),
     ownershipAnswer: values.ownershipAnswer.trim(),
@@ -152,19 +162,6 @@ export function buildPetPhotoFormData(file: File): FormData {
   formData.set("metadata", JSON.stringify({}));
   formData.set("file", file);
   return formData;
-}
-
-export async function readApiError(response: Response, fallback: string): Promise<string> {
-  try {
-    const json: unknown = await response.json();
-    const parsed = httpError.safeParse(json);
-    if (parsed.success) {
-      return parsed.data.message;
-    }
-  } catch {
-    // Non-JSON error response falls back to generic message below.
-  }
-  return `${fallback} (HTTP ${response.status}).`;
 }
 
 export const uuidSchema = z.uuid();

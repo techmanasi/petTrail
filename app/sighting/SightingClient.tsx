@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { LocationPicker } from "@/app/_components/LocationPicker";
 import {
   ChoiceChip,
   FlyerHeader,
@@ -40,7 +41,6 @@ const INITIAL_VALUES: SightingFormValues = {
   description: "",
   generalArea: "",
   seenAtLocal: "",
-  useManualCoords: false,
   latText: "",
   lonText: "",
   consentSightingReport: false,
@@ -150,14 +150,13 @@ export function SightingClient() {
 
   const [reportId, setReportId] = useState<string>(() => crypto.randomUUID());
   const [targetPet, setTargetPet] = useState<PublicPet | null>(null);
+  const [targetPetError, setTargetPetError] = useState<string | null>(null);
 
   const [values, setValues] = useState<SightingFormValues>(INITIAL_VALUES);
   const effectiveSeenAt = hasEditedSeenAt ? values.seenAtLocal : defaultDateTime;
   const [fieldErrors, setFieldErrors] = useState<SightingFormErrors>({});
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locationNotice, setLocationNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -166,6 +165,7 @@ export function SightingClient() {
   const [threadId, setThreadId] = useState<string | null>(queryThreadId);
   const [messages, setMessages] = useState<RelayMessage[]>([]);
   const [balance, setBalance] = useState<GuestBalance>(null);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
   const [loadingThread, setLoadingThread] = useState(Boolean(queryToken || queryThreadId));
   const [threadError, setThreadError] = useState<string | null>(null);
   const [draftMessage, setDraftMessage] = useState("");
@@ -189,21 +189,45 @@ export function SightingClient() {
     };
   }, [photoPreviewUrl]);
 
+  const loadPublicPet = useCallback(async (petId: string) => {
+    setTargetPetError(null);
+    try {
+      const res = await fetch(`/api/matches/share/${encodeURIComponent(petId)}`);
+      if (!res.ok) {
+        setTargetPetError(await readApiError(res, "Could not load flyer pet summary"));
+        return;
+      }
+      const pet = (await res.json()) as PublicPet;
+      setTargetPet(pet);
+    } catch {
+      setTargetPetError("Could not reach the server to load flyer pet summary.");
+    }
+  }, []);
+
   // Optional flyer pet context when ?petId=... is provided
   useEffect(() => {
     if (!queryPetId) return;
     let cancelled = false;
-    async function loadPublicPet(petId: string) {
+    async function initPublicPet(petId: string) {
       try {
         const res = await fetch(`/api/matches/share/${encodeURIComponent(petId)}`);
-        if (!res.ok) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          setTargetPetError(await readApiError(res, "Could not load flyer pet summary"));
+          return;
+        }
         const pet = (await res.json()) as PublicPet;
-        if (!cancelled) setTargetPet(pet);
+        if (!cancelled) {
+          setTargetPet(pet);
+          setTargetPetError(null);
+        }
       } catch {
-        // Non-blocking: flyer sighting form works even if public summary is unavailable.
+        if (!cancelled) {
+          setTargetPetError("Could not reach the server to load flyer pet summary.");
+        }
       }
     }
-    void loadPublicPet(queryPetId);
+    void initPublicPet(queryPetId);
     return () => {
       cancelled = true;
     };
@@ -226,11 +250,13 @@ export function SightingClient() {
           credentials: "same-origin",
           body: JSON.stringify({ token: extractRelayToken(fallbackToken) }),
         });
-        if (accessRes.ok) {
-          res = await fetch(`/api/relay/threads/${encodeURIComponent(id)}`, {
-            credentials: "same-origin",
-          });
+        if (!accessRes.ok) {
+          setThreadError(await readApiError(accessRes, "Could not open private link"));
+          return;
         }
+        res = await fetch(`/api/relay/threads/${encodeURIComponent(id)}`, {
+          credentials: "same-origin",
+        });
       }
       if (!res.ok) {
         setThreadError(await readApiError(res, "Could not load messages"));
@@ -240,6 +266,7 @@ export function SightingClient() {
       setThreadId(data.id);
       setMessages(data.messages);
       setBalance(data.balance);
+      setBalanceError(null);
     } catch {
       setThreadError("Could not reach the server to load messages.");
     } finally {
@@ -248,14 +275,41 @@ export function SightingClient() {
   }, []);
 
   const refreshBalance = useCallback(async () => {
+    setBalanceError(null);
     try {
       const res = await fetch("/api/relay/balance", { credentials: "same-origin" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setBalanceError(await readApiError(res, "Could not load message allowance"));
+        return;
+      }
       setBalance((await res.json()) as GuestBalance);
     } catch {
-      // Balance already tracked from report/thread responses when offline.
+      setBalanceError("Could not reach the server to check message allowance.");
     }
   }, []);
+
+  const openTokenThread = useCallback(async (tokenValue: string) => {
+    setLoadingThread(true);
+    setThreadError(null);
+    try {
+      const accessRes = await fetch("/api/relay/access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ token: extractRelayToken(tokenValue) }),
+      });
+      if (!accessRes.ok) {
+        setThreadError(await readApiError(accessRes, "Could not open private link"));
+        setLoadingThread(false);
+        return;
+      }
+      const opened = (await accessRes.json()) as { threadId: string };
+      await fetchThread(opened.threadId, tokenValue);
+    } catch {
+      setThreadError("Could not reach the server to open this thread.");
+      setLoadingThread(false);
+    }
+  }, [fetchThread]);
 
   // Open existing relay thread when arriving via ?token= or ?threadId=
   useEffect(() => {
@@ -323,40 +377,6 @@ export function SightingClient() {
     }
   }
 
-  function handleUseLocation() {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setLocationNotice("Browser location is unavailable. Area text is enough.");
-      return;
-    }
-    setLocating(true);
-    setLocationNotice(null);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setValues((prev) => ({
-          ...prev,
-          latText: position.coords.latitude.toFixed(5),
-          lonText: position.coords.longitude.toFixed(5),
-        }));
-        setFieldErrors((prev) => ({ ...prev, latText: undefined, lonText: undefined }));
-        setLocationNotice(
-          `Browser location attached (${position.coords.latitude.toFixed(4)}, ${position.coords.longitude.toFixed(4)}).`,
-        );
-        setLocating(false);
-      },
-      () => {
-        setLocationNotice("Location permission not granted. Area text alone will be sent.");
-        setLocating(false);
-      },
-      { enableHighAccuracy: false, timeout: 10000 },
-    );
-  }
-
-  function handleClearLocation() {
-    setValues((prev) => ({ ...prev, latText: "", lonText: "" }));
-    setFieldErrors((prev) => ({ ...prev, latText: undefined, lonText: undefined }));
-    setLocationNotice("Location cleared. Area text alone will be sent.");
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
@@ -394,6 +414,7 @@ export function SightingClient() {
       setSentResult(result);
       setThreadId(result.threadId);
       setBalance(result.balance);
+      setBalanceError(null);
       setMessages([]);
       setThreadError(null);
       setMessageError(null);
@@ -504,11 +525,11 @@ export function SightingClient() {
     setValues({ ...INITIAL_VALUES, seenAtLocal: toLocalDateTimeValue() });
     setHasEditedSeenAt(true);
     setFieldErrors({});
-    setLocationNotice(null);
     setSubmitError(null);
     setSentResult(null);
     setThreadId(null);
     setMessages([]);
+    setBalanceError(null);
     setThreadError(null);
     setMessageError(null);
     setDraftMessage("");
@@ -569,12 +590,44 @@ export function SightingClient() {
               Messages left: <strong>{balance.remaining}</strong>
               {" · "}3 messages with your first report, plus 2 with each later report. Unused messages carry over.
             </p>
+          ) : balanceError ? (
+            <div role="alert" className="pt-stack">
+              <span className="pt-field-error">{balanceError}</span>
+              <SecondaryButton onClick={() => void refreshBalance()}>
+                Retry
+              </SecondaryButton>
+            </div>
           ) : (
             <p className="pt-data" style={{ margin: 0, color: "var(--ink)" }}>
               Signed in — messaging is open.
             </p>
           )}
         </section>
+
+        {!threadId && loadingThread ? (
+          <p role="status" className="pt-data">
+            Loading messages...
+          </p>
+        ) : null}
+
+        {!threadId && threadError ? (
+          <div
+            role="alert"
+            className="pt-stack"
+            style={{
+              border: "var(--border-width) solid var(--ink)",
+              backgroundColor: "var(--field)",
+              padding: "12px",
+            }}
+          >
+            <span>{threadError}</span>
+            {queryToken ? (
+              <SecondaryButton onClick={() => void openTokenThread(queryToken)}>
+                Retry
+              </SecondaryButton>
+            ) : null}
+          </div>
+        ) : null}
 
         {privateUrl ? (
           <section
@@ -722,6 +775,10 @@ export function SightingClient() {
                   {sendingMessage ? "Sending..." : "Send message"}
                 </PrimaryButton>
               </div>
+            ) : messageError ? (
+              <span role="alert" className="pt-field-error">
+                {messageError}
+              </span>
             ) : null}
           </section>
         ) : null}
@@ -851,6 +908,21 @@ export function SightingClient() {
             {displayedTargetPet.publicDescription} · {displayedTargetPet.generalArea}
           </p>
         </section>
+      ) : targetPetError && queryPetId ? (
+        <div
+          role="alert"
+          className="pt-stack"
+          style={{
+            border: "var(--border-width) solid var(--ink)",
+            backgroundColor: "var(--field)",
+            padding: "12px",
+          }}
+        >
+          <span>{targetPetError} You can still send your sighting below.</span>
+          <SecondaryButton onClick={() => void loadPublicPet(queryPetId)}>
+            Retry loading pet details
+          </SecondaryButton>
+        </div>
       ) : null}
 
       <section className="pt-stack" aria-labelledby="sighting-photo-heading">
@@ -918,75 +990,26 @@ export function SightingClient() {
           required
         />
 
-        <div className="pt-row">
-          <SecondaryButton
-            fullWidth
-            disabled={locating}
-            onClick={handleUseLocation}
-          >
-            {locating ? "Getting location..." : "Use browser location (optional)"}
-          </SecondaryButton>
-        </div>
-
-        {locationNotice ? (
-          <span className="pt-data" role="status">
-            {locationNotice}
-          </span>
-        ) : null}
-
-        <div className="pt-row">
-          <SecondaryButton
-            onClick={() =>
-              setValues((prev) => ({ ...prev, useManualCoords: !prev.useManualCoords }))
-            }
-          >
-            {values.useManualCoords ? "Hide coordinates" : "Enter coordinates (optional)"}
-          </SecondaryButton>
-          {values.latText || values.lonText ? (
-            <SecondaryButton onClick={handleClearLocation}>
-              Clear location
-            </SecondaryButton>
-          ) : null}
-        </div>
-
-        {values.useManualCoords ? (
-          <div className="pt-grid-2">
-            <TextField
-              label="Latitude (optional)"
-              name="lat"
-              type="number"
-              step="any"
-              min="-90"
-              max="90"
-              inputMode="decimal"
-              value={values.latText}
-              onChange={(event) => {
-                const latText = event.currentTarget.value;
-                setValues((prev) => ({ ...prev, latText }));
-                setFieldErrors((prev) => ({ ...prev, latText: undefined }));
-              }}
-              placeholder="12.34"
-              error={fieldErrors.latText}
-            />
-            <TextField
-              label="Longitude (optional)"
-              name="lon"
-              type="number"
-              step="any"
-              min="-180"
-              max="180"
-              inputMode="decimal"
-              value={values.lonText}
-              onChange={(event) => {
-                const lonText = event.currentTarget.value;
-                setValues((prev) => ({ ...prev, lonText }));
-                setFieldErrors((prev) => ({ ...prev, lonText: undefined }));
-              }}
-              placeholder="45.67"
-              error={fieldErrors.lonText}
-            />
-          </div>
-        ) : null}
+        <LocationPicker
+          label="Exact location"
+          hint="Tap the map to drop a pin, or use your location."
+          latText={values.latText}
+          lonText={values.lonText}
+          onCoordsChange={({ latText, lonText }) => {
+            setValues((prev) => ({ ...prev, latText, lonText }));
+            setFieldErrors((prev) => ({
+              ...prev,
+              location: undefined,
+              latText: undefined,
+              lonText: undefined,
+            }));
+          }}
+          locationError={fieldErrors.location}
+          latError={fieldErrors.latText}
+          lonError={fieldErrors.lonText}
+          disabled={submitting}
+          required
+        />
       </section>
 
       <section className="pt-stack" aria-labelledby="sighting-when-heading">

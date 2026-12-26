@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Pet } from "@/contracts/domain";
+import { LocationPicker } from "@/app/_components/LocationPicker";
 import {
   ChoiceChip,
   FlyerHeader,
@@ -178,6 +179,7 @@ export function LostReportClient() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [existingPets, setExistingPets] = useState<Pet[]>([]);
+  const [petsError, setPetsError] = useState<string | null>(null);
   const [consentsOpen, setConsentsOpen] = useState(false);
   const [consents, setConsents] = useState<ConsentRecord[] | null>(null);
   const [consentsBusy, setConsentsBusy] = useState(false);
@@ -194,8 +196,6 @@ export function LostReportClient() {
   const [fieldErrors, setFieldErrors] = useState<LostFormErrors>({});
   const [slots, setSlots] = useState<SlotState>(EMPTY_SLOTS);
   const previewUrlsRef = useRef<Set<string>>(new Set());
-  const [locating, setLocating] = useState(false);
-  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -220,9 +220,13 @@ export function LostReportClient() {
 
   const loadOwnerPets = useCallback(
     async (preferredPetId: string | null) => {
+      setPetsError(null);
       try {
         const res = await fetch("/api/matches/pets", { credentials: "same-origin" });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setPetsError(await readApiError(res, "Could not load your saved pets"));
+          return;
+        }
         const pets = (await res.json()) as Pet[];
         setExistingPets(pets);
         if (preferredPetId && uuidSchema.safeParse(preferredPetId).success) {
@@ -230,7 +234,7 @@ export function LostReportClient() {
           if (foundPet) setActivePet(foundPet);
         }
       } catch {
-        // Non-blocking: owner can still submit a new report even if pet list is unavailable.
+        setPetsError("Could not reach the server to load your saved pets.");
       }
     },
     [],
@@ -349,12 +353,17 @@ export function LostReportClient() {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await fetch("/api/intake/auth/logout", {
+      const res = await fetch("/api/intake/auth/logout", {
         method: "POST",
         credentials: "same-origin",
       });
+      if (!res.ok) {
+        setAuthError(await readApiError(res, "Could not log out"));
+        return;
+      }
       setOwner(null);
       setExistingPets([]);
+      setPetsError(null);
       setActivePet(null);
       setConsents(null);
       setConsentsOpen(false);
@@ -426,35 +435,12 @@ export function LostReportClient() {
     });
   }
 
-  function handleUseLocation() {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setLocationNotice("Browser location is unavailable. Enter coordinates below.");
-      return;
-    }
-    setLocating(true);
-    setLocationNotice(null);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setValues((prev) => ({
-          ...prev,
-          latText: position.coords.latitude.toFixed(5),
-          lonText: position.coords.longitude.toFixed(5),
-        }));
-        setFieldErrors((prev) => ({ ...prev, latText: undefined, lonText: undefined }));
-        setLocationNotice("Location filled from browser.");
-        setLocating(false);
-      },
-      () => {
-        setLocationNotice("Location access was denied. Enter coordinates below.");
-        setLocating(false);
-      },
-      { enableHighAccuracy: false, timeout: 10000 },
-    );
-  }
-
-  async function uploadSelectedPhotos(petId: string): Promise<{ uploaded: number; failed: number }> {
+  async function uploadSelectedPhotos(
+    petId: string,
+  ): Promise<{ uploaded: number; failed: number; lastError: string | null }> {
     let uploaded = 0;
     let failed = 0;
+    let lastError: string | null = null;
 
     for (const { key } of PHOTO_SLOTS) {
       const slot = slots[key];
@@ -468,6 +454,7 @@ export function LostReportClient() {
         });
         if (!res.ok) {
           failed += 1;
+          lastError = await readApiError(res, "Could not upload photo");
           continue;
         }
         const created = (await res.json()) as { id: string };
@@ -478,10 +465,11 @@ export function LostReportClient() {
         }));
       } catch {
         failed += 1;
+        lastError = "Network error while uploading photo.";
       }
     }
 
-    return { uploaded, failed };
+    return { uploaded, failed, lastError };
   }
 
   async function handleAddPhotosLater() {
@@ -489,12 +477,12 @@ export function LostReportClient() {
     setPhotoBusy(true);
     setPhotoError(null);
     setPhotoStatus(null);
-    const { uploaded, failed } = await uploadSelectedPhotos(activePet.id);
+    const { uploaded, failed, lastError } = await uploadSelectedPhotos(activePet.id);
     setPhotoBusy(false);
 
     if (failed > 0) {
       setPhotoError(
-        `${failed} photo upload(s) failed. You can retry now or add photos later.`,
+        `${failed} photo upload(s) failed${lastError ? `: ${lastError}` : "."} You can retry now or add photos later.`,
       );
     }
     if (uploaded > 0) {
@@ -556,7 +544,10 @@ export function LostReportClient() {
         return;
       }
       current = await authenticate();
-      if (!current) return;
+      if (!current) {
+        setSubmitError("Could not sign in. Check the account error above.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -576,10 +567,10 @@ export function LostReportClient() {
       setActivePet(createdPet);
       setExistingPets((prev) => [createdPet, ...prev.filter((p) => p.id !== createdPet.id)]);
 
-      const { uploaded, failed } = await uploadSelectedPhotos(createdPet.id);
+      const { uploaded, failed, lastError } = await uploadSelectedPhotos(createdPet.id);
       if (failed > 0) {
         setPhotoError(
-          `Report saved, but ${failed} photo(s) could not upload. You can retry below.`,
+          `Report saved, but ${failed} photo(s) could not upload${lastError ? `: ${lastError}` : "."} You can retry below.`,
         );
       } else if (uploaded > 0) {
         setPhotoStatus(`Saved report with ${uploaded} photo(s).`);
@@ -820,6 +811,19 @@ export function LostReportClient() {
                 {consentsOpen ? "Hide consents" : "Manage consents"}
               </SecondaryButton>
             </div>
+            {authError ? (
+              <span role="alert" className="pt-field-error">
+                {authError}
+              </span>
+            ) : null}
+            {petsError ? (
+              <div role="alert" className="pt-stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: "10px" }}>
+                <span className="pt-field-error">{petsError}</span>
+                <SecondaryButton onClick={() => void loadOwnerPets(queryPetId)}>
+                  Retry loading pets
+                </SecondaryButton>
+              </div>
+            ) : null}
             {existingPets.length > 0 ? (
               <div className="pt-stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: "10px" }}>
                 <span className="pt-data">Add photos later to a saved pet:</span>
@@ -836,9 +840,14 @@ export function LostReportClient() {
               <div className="pt-stack" style={{ borderTop: "1px solid var(--rule)", paddingTop: "10px" }}>
                 {consentsBusy ? <span className="pt-data">Loading consents...</span> : null}
                 {consentsError ? (
-                  <span role="alert" className="pt-field-error">
-                    {consentsError}
-                  </span>
+                  <div role="alert" className="pt-stack">
+                    <span className="pt-field-error">{consentsError}</span>
+                    {consents === null ? (
+                      <SecondaryButton disabled={consentsBusy} onClick={() => void loadConsents()}>
+                        Retry loading consents
+                      </SecondaryButton>
+                    ) : null}
+                  </div>
                 ) : null}
                 {consents && consents.length === 0 ? (
                   <span className="pt-data">No recorded consents yet.</span>
@@ -1063,57 +1072,26 @@ export function LostReportClient() {
           required
         />
 
-        <SecondaryButton
-          fullWidth
-          disabled={locating}
-          onClick={handleUseLocation}
-        >
-          {locating ? "Getting location..." : "Use current location"}
-        </SecondaryButton>
-        {locationNotice ? (
-          <span className="pt-data" role="status">
-            {locationNotice}
-          </span>
-        ) : null}
-
-        <div className="pt-grid-2">
-          <TextField
-            label="Latitude"
-            name="lat"
-            type="number"
-            step="any"
-            min="-90"
-            max="90"
-            inputMode="decimal"
-            value={values.latText}
-            onChange={(event) => {
-              const latText = event.currentTarget.value;
-              setValues((prev) => ({ ...prev, latText }));
-              setFieldErrors((prev) => ({ ...prev, latText: undefined }));
-            }}
-            placeholder="12.34"
-            error={fieldErrors.latText}
-            required
-          />
-          <TextField
-            label="Longitude"
-            name="lon"
-            type="number"
-            step="any"
-            min="-180"
-            max="180"
-            inputMode="decimal"
-            value={values.lonText}
-            onChange={(event) => {
-              const lonText = event.currentTarget.value;
-              setValues((prev) => ({ ...prev, lonText }));
-              setFieldErrors((prev) => ({ ...prev, lonText: undefined }));
-            }}
-            placeholder="45.67"
-            error={fieldErrors.lonText}
-            required
-          />
-        </div>
+        <LocationPicker
+          label="Last-seen location"
+          hint="Tap the map to drop a pin, or use your location."
+          latText={values.latText}
+          lonText={values.lonText}
+          onCoordsChange={({ latText, lonText }) => {
+            setValues((prev) => ({ ...prev, latText, lonText }));
+            setFieldErrors((prev) => ({
+              ...prev,
+              location: undefined,
+              latText: undefined,
+              lonText: undefined,
+            }));
+          }}
+          locationError={fieldErrors.location}
+          latError={fieldErrors.latText}
+          lonError={fieldErrors.lonText}
+          disabled={submitting}
+          required
+        />
       </section>
 
       <section className="pt-stack" aria-labelledby="lost-ownership-heading">

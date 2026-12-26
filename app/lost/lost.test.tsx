@@ -9,6 +9,7 @@ import {
   buildCreatePetPayload,
   buildPetPhotoFormData,
   localDateTimeToIso,
+  readApiError,
   validateLostForm,
 } from "./helpers";
 import type { LostFormValues } from "./helpers";
@@ -33,7 +34,7 @@ const BASE_VALUES: LostFormValues = {
 };
 
 describe("U1 lost pet report", () => {
-  it("renders the Lost masthead, inline account section, optional photo slots, and labelled fields", () => {
+  it("renders the Lost masthead, inline account section, optional photo slots, location picker, and labelled fields", () => {
     const pageHtml = renderToStaticMarkup(<LostPage />);
     expect(pageHtml).toContain(">Lost</h1>");
 
@@ -48,6 +49,8 @@ describe("U1 lost pet report", () => {
     expect(html).toContain("Pet name");
     expect(html).toContain("Description");
     expect(html).toContain("General area");
+    expect(html).toContain("Use my location");
+    expect(html).toContain("No location chosen yet");
     expect(html).toContain("Ownership question");
     expect(html).toContain("Save lost report");
     expect(html).toContain("A description is enough");
@@ -93,7 +96,27 @@ describe("U1 lost pet report", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("rejects missing required fields and out-of-range coordinates", () => {
+  it("blocks submit until a point is chosen and never allows (0, 0) or out-of-range coordinates", () => {
+    const missingLocation = validateLostForm({
+      ...BASE_VALUES,
+      latText: "",
+      lonText: "",
+    });
+    expect(missingLocation.location).toBeDefined();
+    expect(() =>
+      buildCreatePetPayload({ ...BASE_VALUES, latText: "", lonText: "" }),
+    ).toThrow("Last-seen location is required.");
+
+    const nullIsland = validateLostForm({
+      ...BASE_VALUES,
+      latText: "0",
+      lonText: "0",
+    });
+    expect(nullIsland.location).toBeDefined();
+    expect(() =>
+      buildCreatePetPayload({ ...BASE_VALUES, latText: "0", lonText: "0" }),
+    ).toThrow("Last-seen location is required.");
+
     const errors = validateLostForm({
       ...BASE_VALUES,
       name: " ",
@@ -117,6 +140,13 @@ describe("U1 lost pet report", () => {
     expect(errors.ownershipAnswer).toBeDefined();
     expect(errors.consentLostReport).toBeDefined();
     expect(localDateTimeToIso("not-a-date")).toBeNull();
+  });
+
+  it("produces readable error text when API endpoints return HTTP 500", async () => {
+    const res = new Response("Internal Server Error", { status: 500 });
+    expect(await readApiError(res, "Could not save lost pet report")).toBe(
+      "Could not save lost pet report (HTTP 500).",
+    );
   });
 
   it("follows design token rules and never includes hardcoded colours, gradients, shadows, or emoji", () => {

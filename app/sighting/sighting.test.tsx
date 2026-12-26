@@ -9,7 +9,7 @@ import {
   buildPrivateLinkUrl,
   buildSightingFormData,
   extractRelayToken,
-  OMITTED_LOCATION,
+  readApiError,
   validateSightingForm,
 } from "./helpers";
 import type { SightingFormValues } from "./helpers";
@@ -24,9 +24,8 @@ const BASE_VALUES: SightingFormValues = {
   description: "Grey cat with a white tail tip near the bench.",
   generalArea: "Paper Park",
   seenAtLocal: "2026-12-26T09:00",
-  useManualCoords: false,
-  latText: "",
-  lonText: "",
+  latText: "12.34",
+  lonText: "45.67",
   consentSightingReport: true,
   consentModelProcessing: false,
 };
@@ -36,7 +35,7 @@ describe("U2 guest sighting report", () => {
     mockParams = new URLSearchParams();
   });
 
-  it("renders the guest sighting form without requiring sign-up", () => {
+  it("renders the guest sighting form with location picker and without requiring sign-up", () => {
     const pageHtml = renderToStaticMarkup(<SightingPage />);
     expect(pageHtml).toContain(">Saw an animal?</h1>");
 
@@ -46,7 +45,8 @@ describe("U2 guest sighting report", () => {
     expect(html).toContain("Animal photo");
     expect(html).toContain("What did you see?");
     expect(html).toContain("General area or landmark");
-    expect(html).toContain("Use browser location (optional)");
+    expect(html).toContain("Use my location");
+    expect(html).toContain("No location chosen yet");
     expect(html).toContain("When did you see them?");
     expect(html).toContain("Send sighting");
   });
@@ -62,7 +62,14 @@ describe("U2 guest sighting report", () => {
     expect(html).toContain(">No<");
   });
 
-  it("allows text-only guest sightings without photo or browser location and matches contract", () => {
+  it("renders loading state on Sent screen even when opened only with a relay token before threadId resolves", () => {
+    mockParams = new URLSearchParams("token=tok-123");
+    const html = renderToStaticMarkup(<SightingClient />);
+    expect(html).toContain(">Sent. Thank you.</h1>");
+    expect(html).toContain("Loading messages...");
+  });
+
+  it("requires a chosen location for text-only guest sightings and matches contract", () => {
     expect(validateSightingForm(BASE_VALUES, false)).toEqual({});
 
     const reportId = "00000000-0000-4000-8000-000000000041";
@@ -74,7 +81,7 @@ describe("U2 guest sighting report", () => {
     });
 
     const metadata = JSON.parse(formData.get("metadata") as string);
-    expect(metadata.location).toEqual(OMITTED_LOCATION);
+    expect(metadata.location).toEqual({ lat: 12.34, lon: 45.67 });
     expect(formData.get("file")).toBeNull();
 
     const parsed = api.reportSighting.request.safeParse({
@@ -85,12 +92,10 @@ describe("U2 guest sighting report", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("allows photo-only sightings with optional coordinates and flyer reportedPetId", () => {
+  it("allows photo-only sightings with chosen coordinates and flyer reportedPetId", () => {
     const photoOnlyValues: SightingFormValues = {
       ...BASE_VALUES,
       description: "",
-      latText: "12.34",
-      lonText: "45.67",
       consentModelProcessing: true,
     };
     expect(validateSightingForm(photoOnlyValues, true)).toEqual({});
@@ -119,7 +124,41 @@ describe("U2 guest sighting report", () => {
     expect(parsed.success).toBe(true);
   });
 
-  it("requires either description or photo, area text, valid optional coords, and consent", () => {
+  it("blocks submit without a chosen location and never invents (0, 0)", () => {
+    const missingCoords: SightingFormValues = {
+      ...BASE_VALUES,
+      latText: "",
+      lonText: "",
+    };
+    const missingErrors = validateSightingForm(missingCoords, false);
+    expect(missingErrors.location).toBeDefined();
+    expect(() =>
+      buildSightingFormData({
+        reportId: "00000000-0000-4000-8000-000000000043",
+        reportedPetId: null,
+        values: missingCoords,
+        file: null,
+      }),
+    ).toThrow("Sighting location is required.");
+
+    const nullIsland: SightingFormValues = {
+      ...BASE_VALUES,
+      latText: "0",
+      lonText: "0",
+    };
+    const nullErrors = validateSightingForm(nullIsland, false);
+    expect(nullErrors.location).toBeDefined();
+    expect(() =>
+      buildSightingFormData({
+        reportId: "00000000-0000-4000-8000-000000000044",
+        reportedPetId: null,
+        values: nullIsland,
+        file: null,
+      }),
+    ).toThrow("Sighting location is required.");
+  });
+
+  it("requires either description or photo, area text, valid coords, and consent", () => {
     const errors = validateSightingForm(
       {
         ...BASE_VALUES,
@@ -140,7 +179,7 @@ describe("U2 guest sighting report", () => {
     expect(errors.consentSightingReport).toBeDefined();
   });
 
-  it("extracts relay tokens and formats private link URLs", () => {
+  it("extracts relay tokens, formats private link URLs, and handles HTTP 500 responses", async () => {
     expect(extractRelayToken("tok-123")).toBe("tok-123");
     expect(extractRelayToken("/sighting?token=tok-456")).toBe("tok-456");
     expect(extractRelayToken("https://example.invalid/sighting?token=tok-789")).toBe("tok-789");
@@ -150,9 +189,14 @@ describe("U2 guest sighting report", () => {
     expect(buildPrivateLinkUrl("/sighting?token=tok-456", "http://localhost:3100")).toBe(
       "http://localhost:3100/sighting?token=tok-456",
     );
+
+    const res = new Response("Internal Server Error", { status: 500 });
+    expect(await readApiError(res, "Could not send sighting")).toBe(
+      "Could not send sighting (HTTP 500).",
+    );
   });
 
-  it("follows design rules, never calls messages 'free', and never says 'matched'", () => {
+  it("does not define OMITTED_LOCATION, follows design rules, never calls messages 'free', and never says 'matched'", () => {
     const files = [
       "app/sighting/page.tsx",
       "app/sighting/SightingClient.tsx",
@@ -162,6 +206,7 @@ describe("U2 guest sighting report", () => {
 
     for (const rel of files) {
       const content = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+      expect(content, `${rel} must not contain OMITTED_LOCATION`).not.toContain("OMITTED_LOCATION");
       expect(content, `${rel} must not hardcode hex colours`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       expect(content, `${rel} must not use gradients`).not.toMatch(/gradient\s*\(/i);
       expect(content, `${rel} must not use shadows`).not.toMatch(/\b(box|text|drop)-shadow\b/i);

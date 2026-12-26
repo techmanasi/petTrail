@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
-import { httpError } from "@/contracts/http";
+import { readApiError } from "@/app/_components/apiError";
+import { parseCoordinates } from "@/app/_components/locationHelpers";
+
+export { readApiError };
 
 export type ReportSightingResponse = ApiResponse<"reportSighting">;
 export type RelayThread = ApiResponse<"readThread">;
@@ -10,13 +13,11 @@ export type PublicPet = ApiResponse<"publicPet">;
 export type SightingConsent = ApiRequest<"reportSighting">["body"]["metadata"]["consents"][number];
 
 export const SIGHTING_NOTICE_VERSION = "1";
-export const OMITTED_LOCATION = { lat: 0, lon: 0 } as const;
 
 export interface SightingFormValues {
   description: string;
   generalArea: string;
   seenAtLocal: string;
-  useManualCoords: boolean;
   latText: string;
   lonText: string;
   consentSightingReport: boolean;
@@ -27,6 +28,7 @@ export interface SightingFormErrors {
   description?: string;
   generalArea?: string;
   seenAtLocal?: string;
+  location?: string;
   latText?: string;
   lonText?: string;
   consentSightingReport?: string;
@@ -80,17 +82,15 @@ export function validateSightingForm(
     errors.seenAtLocal = "Choose when you saw the animal.";
   }
 
-  const hasLat = values.latText.trim().length > 0;
-  const hasLon = values.lonText.trim().length > 0;
-  if (hasLat || hasLon) {
-    const lat = Number(values.latText);
-    const lon = Number(values.lonText);
-    if (!hasLat || Number.isNaN(lat) || lat < -90 || lat > 90) {
-      errors.latText = "Latitude must be between -90 and 90.";
-    }
-    if (!hasLon || Number.isNaN(lon) || lon < -180 || lon > 180) {
-      errors.lonText = "Longitude must be between -180 and 180.";
-    }
+  const coords = parseCoordinates(values.latText, values.lonText);
+  if (coords.missingError) {
+    errors.location = coords.missingError;
+  }
+  if (coords.latError) {
+    errors.latText = coords.latError;
+  }
+  if (coords.lonError) {
+    errors.lonText = coords.lonError;
   }
 
   if (!values.consentSightingReport) {
@@ -111,11 +111,10 @@ export function buildSightingFormData(params: {
     throw new Error("Invalid sighting date and time.");
   }
 
-  const hasCoords =
-    params.values.latText.trim().length > 0 && params.values.lonText.trim().length > 0;
-  const location = hasCoords
-    ? { lat: Number(params.values.latText), lon: Number(params.values.lonText) }
-    : { ...OMITTED_LOCATION };
+  const coords = parseCoordinates(params.values.latText, params.values.lonText);
+  if (!coords.point) {
+    throw new Error("Sighting location is required.");
+  }
 
   const consents: SightingConsent[] = [
     {
@@ -141,7 +140,7 @@ export function buildSightingFormData(params: {
     reportId: params.reportId,
     ...(params.reportedPetId ? { reportedPetId: params.reportedPetId } : {}),
     seenAt,
-    location,
+    location: coords.point,
     generalArea: params.values.generalArea.trim(),
     description: params.values.description.trim(),
     consents,
@@ -174,19 +173,6 @@ export function buildPrivateLinkUrl(privateLink: string, origin: string): string
     return `${origin}${privateLink}`;
   }
   return `${origin}/sighting?token=${encodeURIComponent(privateLink)}`;
-}
-
-export async function readApiError(response: Response, fallback: string): Promise<string> {
-  try {
-    const json: unknown = await response.json();
-    const parsed = httpError.safeParse(json);
-    if (parsed.success) {
-      return parsed.data.message;
-    }
-  } catch {
-    // Non-JSON error response falls back to generic message below.
-  }
-  return `${fallback} (HTTP ${response.status}).`;
 }
 
 export const uuidSchema = z.uuid();
