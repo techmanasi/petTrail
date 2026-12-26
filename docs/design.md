@@ -1,0 +1,106 @@
+# PetTrail design
+
+The approved look and screen behaviour for the POC. Source mock-ups: [PetTrail POC screens](https://claude.ai/artifact/PvCByHGYMhvvM9EtcAtEC3) (private canvas; ask the owner for access). Behaviour and tasks are in [`poc-plan.md`](poc-plan.md) and [`poc-tasks.md`](poc-tasks.md).
+
+All names, sightings, distances and map shapes in the mock-ups are **example data**.
+
+## Idea
+
+A lamp-post "lost pet" flyer joined to a field search log: fluorescent paper, tall condensed headlines, hard black edges, timed entries and search rings on a map.
+
+- Flat colour only. No gradients, shadows, rounded cards or emoji.
+- Square corners and solid 2 px borders.
+- The yellow is a signal: it marks the lost pet, what needs attention and the flyer.
+- Say "possible", never "matched", until the owner confirms.
+
+## Tokens
+
+| Token | Value | Use |
+|---|---|---|
+| `--ink` | `#14161a` | Text, borders, primary buttons |
+| `--paper` | `#f1f2ee` | App background |
+| `--flyer` | `#ffe23d` | Flyer, headers, highlights, text on ink buttons |
+| `--trail` | `#1f46c7` | Links, map trail, confirmed status, agent tool names |
+| `--muted` | `#50545c` | Secondary text |
+| `--rule` | `#c9ccc4` | Dividers |
+| `--slot` | `#dfe1da` | Empty photo area |
+| `--field` | `#ffffff` | Inputs, the other person's messages |
+| `--map-ground` | `#e4e6df` | Map background |
+| `--map-park` | `#cbd6c4` | Map green space |
+
+The POC has a light theme only.
+
+## Type
+
+| Role | Family | Settings |
+|---|---|---|
+| Display | Big Shoulders Display, then Arial Narrow | 900, uppercase, line height about 0.92 |
+| Body | IBM Plex Sans | 400 and 600, 15 px, line height 1.4 |
+| Data | IBM Plex Mono | 10–13 px: times, status, tool names, hints |
+
+Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 24–30 px; button 20–34 px.
+
+## Layout
+
+- Phone first: 390 × 844 frame, 20 px side padding, one column.
+- Main action sits at the bottom of the screen, full width.
+- Touch targets at least 44 px. Inputs 48 px, primary buttons 48–52 px.
+- Keyboard focus must stay visible. Every input has a label.
+
+## Components
+
+| Component | Description |
+|---|---|
+| Primary button | Ink fill, yellow display text |
+| Secondary button | Transparent, 2 px ink border |
+| Choice chip | 2 px border; selected is ink fill with yellow text |
+| Text field | Bold label above, white box, 2 px ink border |
+| Flyer header | Yellow (or ink) block with a large display title and a mono status line |
+| Photo slot | `--slot` area with a mono label |
+| Map pin | Numbered circle: **ink = confirmed**, **yellow = waiting for the owner** |
+| Trail | Solid blue between confirmed sightings; dashed to an unconfirmed one |
+| Search ring | Dashed ink circle with a light yellow fill, labelled with its radius in metres |
+| Diary entry | Mono time column, then numbered description and status, divided by a rule |
+| Agent step | Mono time, blue tool name, one plain sentence of result |
+| Message bubble | 2 px border; own messages yellow on the right, others white on the left |
+
+The status is always written in words as well as shown by colour.
+
+## Screens
+
+| Screen | Shows | Rules |
+|---|---|---|
+| Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, description, last seen | A description is enough; photos can be added later |
+| Report a sighting | Optional photo, what, where, when | No account needed. Test data only; no people or number plates |
+| Sent: message the owner | Confirmation, messages with Yes and No replies, messages left, sign-up prompt | See below |
+| Owner HQ | Pet header, map with ring and trail, search diary, "Check sighting" | The zone moves only on a confirmed sighting |
+| Check a match | Owner's photo and sighting photo side by side, caution note, ownership question, "Yes, that's Miso" and "Not my cat" | Contact details are not shared before the ownership check |
+| Agent log and share | Timed agent steps, QR preview, "Print flyer with QR" | The agent suggests; only the owner confirms |
+| Printable flyer | A4 sheet of four cut-out flyers with dashed cut lines | See below |
+
+Flow: report a sighting → sent and messages. Owner: HQ → check a match → HQ. Agent log → printable flyer.
+
+## Guest messages
+
+- A guest has one balance, tracked by a first-party cookie: 3 messages with the first report, plus 2 with each later one. Unused messages carry over.
+- The screen shows how many are left. At zero, sign-up is required to continue.
+- Never call the messages "free": it suggests that signing up costs money.
+- The owner can always read and reply.
+
+## Flyer
+
+- A4, four flyers (two by two), dashed cut lines with scissors marks.
+- Each has: "Lost cat" (or the species), photo, name, description, general area and a QR code to that pet's sighting form.
+- With no photo, show the description in large type in its place.
+- Never print a phone number or an exact location.
+- Yellow background, so it also reads when pinned up.
+
+## Writing
+
+Short, plain and direct: "Saw an animal?", "Is this Miso?", "Sent. Thank you." Buttons say what happens. Uncertainty is stated: "Possible match, not certain."
+
+## Not yet designed
+
+Sign-up and log-in, consent notice and withdrawal, adding photos later, alert-threshold setting, mark as found, location picker, relay view for owners, directory of volunteers and clinics, report-abuse button, and empty, loading and error states.
+
+The QR code in the mock-up is a sample and does not scan. The mock-ups have not been checked rendered or test-printed, so verify fit and print size during the build.
