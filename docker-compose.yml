@@ -19,7 +19,8 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql://pettrail:pettrail_test@db:5432/pettrail
-      EMBED_URL: ${EMBED_URL:-http://127.0.0.1:8100}
+      EMBED_URL: ${COMPOSE_EMBED_URL:-http://embed:8100}
+      PHOTO_STORAGE_DIR: /app/data/photos
       LLM_FAKE: ${LLM_FAKE:-1}
       GOOGLE_AI_STUDIO_KEY: ${GOOGLE_AI_STUDIO_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -27,10 +28,17 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+    volumes:
+      - photo-data:/app/data/photos
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:3100:3100"
+  embed:
+    profiles: ["embed"]
+    build: ./services/embed
+    expose: ["8100"]
 volumes:
+  photo-data:
   db-data:

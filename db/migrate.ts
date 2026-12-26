@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { resolve } from "node:path";
-import { pool } from "../lib/db/client";
+import type { Pool } from "pg";
 
-async function connectWhenReady() {
+async function connectWhenReady(pool: Pool) {
   const deadline = Date.now() + 30_000;
   for (;;) {
     try {
@@ -16,8 +17,8 @@ async function connectWhenReady() {
   }
 }
 
-async function migrate() {
-  const client = await connectWhenReady();
+async function migrate(pool: Pool) {
+  const client = await connectWhenReady(pool);
   try {
     await client.query("BEGIN");
     // Serialize the first install, subsequent migrations and local resets.
@@ -44,7 +45,21 @@ async function migrate() {
   }
 }
 
-migrate().catch((error: Error) => {
+async function main() {
+  if (!process.env.DATABASE_URL) {
+    for (const file of [".env", ".env.example"]) {
+      if (existsSync(file)) process.loadEnvFile(file);
+    }
+  }
+  const { pool } = await import("../lib/db/client");
+  try {
+    await migrate(pool);
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((error: Error) => {
   console.error(error.message);
   process.exitCode = 1;
-}).finally(() => pool.end());
+});

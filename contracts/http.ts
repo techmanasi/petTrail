@@ -1,12 +1,13 @@
 // B2 app/api/intake/, B3 app/api/matches/, B4 app/api/relay/ and N2 app/community/
 // own the HTTP adapters below. B1 lib/auth/, G2 lib/pipeline/ and N1 lib/notify/ supply domain operations.
 import { z } from "zod";
-import { crop, id, instant, nonempty, Pet, point, probability, species } from "./domain";
+import { crop, id, instant, nonempty, Pet, point, probability } from "./domain";
 import { credentials, owner } from "./auth";
 import { balance } from "./balance";
 import { extractionRequest, extractionResult } from "./extract";
 import { subscription } from "./notify";
-import { agentStep } from "./agent";
+import { publicPet } from "./public-pet";
+import { agentResult, agentStep } from "./agent";
 
 const none = z.undefined();
 const empty = z.strictObject({});
@@ -16,13 +17,17 @@ const consent = z.strictObject({
   purpose: z.enum(["lost_report", "sighting_report", "model_processing", "relay", "nearby_alerts"]),
   noticeVersion: nonempty, recipients: z.array(nonempty), countries: z.array(nonempty), method: nonempty,
 });
+function intakeConsents(required: "lost_report" | "sighting_report") {
+  return z.array(consent).refine(grants => grants.some(grant => grant.purpose === required),
+    `Consent for ${required} is required`);
+}
 const newPet = Pet.pick({ name: true, description: true, species: true, outdoorAccess: true, lastSeen: true, lastSeenAt: true, generalArea: true })
-  .extend({ ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: z.array(consent).min(1) });
+  .extend({ ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: intakeConsents("lost_report") });
 // Multipart fields: metadata is JSON text, file is a single binary part.
 // Validate decoded metadata and the File together before performing any writes.
 const sightingUpload = z.strictObject({
   metadata: z.strictObject({ reportId: id, reportedPetId: id.optional(), seenAt: instant, location: point,
-    generalArea: nonempty, description: z.string(), crop: crop.optional(), consents: z.array(consent).min(1) }),
+    generalArea: nonempty, description: z.string(), crop: crop.optional(), consents: intakeConsents("sighting_report") }),
   file: z.file().optional(),
 }).refine(({ metadata, file }) => (!!file || !!metadata.description.trim()) && (!metadata.crop || !!file),
   "Supply a description or photo. A crop requires a photo.");
@@ -34,9 +39,10 @@ const sightingView = z.discriminatedUnion("decision", [
   evidence.extend({ decision: z.literal("confirmed"), location: point }),
 ]);
 const review = z.strictObject({ id, petId: id, sighting: sightingView, score: probability, method: z.enum(["text", "photo"]), rank: z.int().min(1).max(5) });
-const publicPet = z.strictObject({ id, name: nonempty, species, description: nonempty, generalArea: nonempty, photoIds: z.array(id) });
+const reviewPet = Pet.pick({ id: true, name: true, species: true, description: true, generalArea: true })
+  .extend({ photoIds: z.array(id) });
 const diary = z.strictObject({ pet: Pet, candidates: z.array(review), radiusMetres: z.number().nonnegative().nullable(),
-  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep) });
+  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep), latestDrafts: agentResult.shape.drafts });
 const message = z.strictObject({ id, sender: z.enum(["owner", "reporter"]), body: nonempty, createdAt: instant });
 const thread = z.strictObject({ id, messages: z.array(message), balance: balance.nullable() });
 const directoryEntry = z.strictObject({ id, label: nonempty, kind: z.enum(["clinic", "volunteer", "shelter"]), generalArea: nonempty });
@@ -70,6 +76,8 @@ export const api = {
   // Successful response is sanitized image bytes, with the corresponding image Content-Type.
   readPhoto: route("GET", "/api/intake/photos/:photoId", "photoViewer", photoParams, none, z.instanceof(Blob), "none"),
   extract: route("POST", "/api/intake/extract", "reporter", empty, extractionRequest, extractionResult),
+  listConsents: route("GET", "/api/intake/consents", "reporter", empty, none,
+    z.array(z.strictObject({ id, purpose: consent.shape.purpose, withdrawnAt: instant.nullable() })), "none"),
   giveConsent: route("POST", "/api/intake/consents", "reporter", empty, consent, identifier),
   withdrawConsent: route("DELETE", "/api/intake/consents/:id", "reporter", identifier, none, ok, "none"),
   // B3 owner and public projections. Only the linked pet owner receives review records.
@@ -79,7 +87,7 @@ export const api = {
   editThreshold: route("PATCH", "/api/matches/pets/:petId", "petOwner", petParams, z.strictObject({ falseAlertRate: probability }), ok),
   markFound: route("POST", "/api/matches/pets/:petId/found", "petOwner", petParams, none, ok, "none"),
   review: route("GET", "/api/matches/:candidateId", "petOwner", candidateParams, none,
-    review.extend({ pet: publicPet, ownershipQuestion: nonempty }), "none"),
+    review.extend({ pet: reviewPet, ownershipQuestion: nonempty }), "none"),
   confirm: route("POST", "/api/matches/:candidateId/confirm", "petOwner", candidateParams, z.strictObject({ answer: nonempty }), review),
   reject: route("POST", "/api/matches/:candidateId/reject", "petOwner", candidateParams, none, ok, "none"),
   // B4 relay. Private-link exchange sets an HttpOnly thread-scoped cookie.

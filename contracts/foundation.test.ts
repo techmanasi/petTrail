@@ -7,6 +7,7 @@ import sightings from "../fixtures/sightings.json";
 import config from "../config/models.json";
 import { Pet, Sighting, TextCandidate } from "./domain";
 import { embedRequest, embedResponse } from "./embed";
+import { projectPublicPet } from "./public-pet";
 import { api } from "./http";
 import { modelConfig, registryEnvironment } from "./llm";
 
@@ -35,17 +36,44 @@ it("only allows queuing for text matches", () => {
   expect(TextCandidate.safeParse({ ...candidate, action: "push" }).success).toBe(false);
 });
 
-it("requires evidence at intake and excludes exact locations from public share data", () => {
+it("requires evidence and purpose-specific consent at intake", () => {
   const metadata = { reportId: sightings[0].id, seenAt: sightings[0].seenAt, location: sightings[0].location,
     generalArea: "Paper Park", description: "Grey cat", consents: [{ purpose: "sighting_report", noticeVersion: "1",
       recipients: [], countries: [], method: "checkbox" }] };
   const request = { params: {}, query: {}, body: { metadata } };
   expect(api.reportSighting.request.safeParse(request).success).toBe(true);
   expect(api.reportSighting.request.safeParse({ ...request, body: { metadata: { ...metadata, description: "  " } } }).success).toBe(false);
-  const { id, name, species, description, generalArea } = pets[0];
-  const share = { id, name, species, description, generalArea, photoIds: [] };
-  expect(api.publicPet.response.safeParse(share).success).toBe(true);
-  expect(api.publicPet.response.safeParse({ ...share, lastSeen: pets[0].lastSeen }).success).toBe(false);
+  const grant = metadata.consents[0];
+  const sighting = (purposes: string[]) => api.reportSighting.request.safeParse({ ...request, body: {
+    metadata: { ...metadata, consents: purposes.map(purpose => ({ ...grant, purpose })) },
+  } }).success;
+  const { name, species, outdoorAccess, description, generalArea, lastSeen, lastSeenAt } = pets[0];
+  const lost = (purposes: string[]) => api.createPet.request.safeParse({ ...request, body: {
+    name, species, outdoorAccess, description, generalArea, lastSeen, lastSeenAt,
+    ownershipQuestion: "Which mark?", ownershipAnswer: "Tip", consents: purposes.map(purpose => ({ ...grant, purpose })),
+  } }).success;
+  expect(sighting(["nearby_alerts"])).toBe(false);
+  expect(lost(["relay"])).toBe(false);
+  expect(lost(["lost_report"])).toBe(true);
+  expect(sighting(["model_processing", "sighting_report"])).toBe(true);
+  expect(lost(["model_processing", "lost_report"])).toBe(true);
+});
+
+it("projects only safe appearance terms and approved flyer copy", () => {
+  const pet = Pet.parse(pets[0]);
+  const approved = "Lost pet. Please report possible sightings.";
+  for (const privateText of ["Call +1 (202) 555-0148", "finder@example.invalid", "27 Paper Lantern Lane, Unit 4"]) {
+    const privatePet = { ...pet, description: privateText, attributes: { ...pet.attributes!,
+      markings: [privateText, "white tail tip"] } };
+    const share = projectPublicPet(privatePet, [], approved);
+    expect(share.publicDescription).toBe("small grey cat — white tail tip");
+    expect(share.approvedFlyerText).toBe(approved);
+    expect(JSON.stringify(share)).not.toContain(privateText);
+    expect(api.publicPet.response.safeParse({ ...share, publicDescription: privateText }).success).toBe(false);
+    expect(api.publicPet.response.safeParse({ ...share, approvedFlyerText: privateText }).success).toBe(false);
+    expect(api.publicPet.response.safeParse({ ...share, lastSeen: pet.lastSeen }).success).toBe(false);
+    expect(projectPublicPet(privatePet, [], privateText).approvedFlyerText).toBeNull();
+  }
 });
 
 it("mounts every documented app method and path", async () => {
