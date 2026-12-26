@@ -92,3 +92,73 @@ def test_direct_onnx_parity(client):
           f" norm min/max={min(norms):.12f}/{max(norms):.12f}")
     assert min(cosines) >= 0.999
     np.testing.assert_allclose(norms, 1, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize("fields", [
+    {"x": "0", "y": "0", "w": "0.0_5", "h": "1"},
+    {"x": "٠", "y": "0", "w": "1", "h": "1"},
+    {"x": ".5", "y": "0", "w": "1e-320", "h": "1"},
+    {"x": "0", "y": "0", "w": ".01", "h": "1"},
+])
+def test_rejected_crop_before_preprocessing(monkeypatch, fields):
+    from services.embed import handlers
+
+    monkeypatch.setattr(handlers, "preprocess", lambda _: pytest.fail("unsafe crop reached resize"))
+    response = upload(TestClient(app), generated(4, 100, 100), **fields)
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("size", [(1, 20_000), (136, 8), (7, 7)])
+def test_unsafe_resize_dimensions(monkeypatch, size):
+    from services.embed import handlers
+
+    monkeypatch.setattr(handlers, "preprocess", lambda _: pytest.fail("unsafe image reached resize"))
+    assert upload(TestClient(app), Image.new("RGB", size)).status_code == 400
+
+
+def test_pixel_cap_before_decode(monkeypatch):
+    from services.embed import handlers
+
+    monkeypatch.setattr(handlers, "MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr(handlers.ImageOps, "exif_transpose", lambda _: pytest.fail("decode started"))
+    with pytest.warns(Image.DecompressionBombWarning):
+        assert upload(TestClient(app), Image.new("RGB", (11, 10))).status_code == 400
+
+
+@pytest.mark.parametrize("length", [None, b"1", b"151"])
+def test_request_limit(monkeypatch, length):
+    import asyncio
+    from starlette import formparsers
+    from services.embed import handlers
+
+    monkeypatch.setattr(handlers, "MAX_BODY_BYTES", 150)
+    opened = []
+    original = formparsers.SpooledTemporaryFile
+
+    def track_spool(*args, **kwargs):
+        spool = original(*args, **kwargs)
+        opened.append(spool)
+        return spool
+
+    monkeypatch.setattr(formparsers, "SpooledTemporaryFile", track_spool)
+    chunks = iter([b'--test\r\nContent-Disposition: form-data; name="file"; filename="x"\r\n\r\nabc',
+                   b'x' * 100])
+    headers = [(b"content-type", b"multipart/form-data; boundary=test")]
+    if length is not None:
+        headers.append((b"content-length", length))
+    scope = {"type": "http", "method": "POST", "path": "/embed", "headers": headers,
+             "query_string": b"", "scheme": "http"}
+    responses = []
+
+    async def receive():
+        assert length != b"151", "oversized declared length must fail before the first read"
+        return {"type": "http.request", "body": next(chunks), "more_body": True}
+
+    async def send(message):
+        responses.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    assert responses[0]["status"] == 413
+    assert len(opened) == (0 if length == b"151" else 1)
+    assert all(spool.closed for spool in opened)
