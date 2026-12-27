@@ -10,6 +10,21 @@ export async function deviceSubscription(): Promise<PushSubscription | null> {
   return await registration?.pushManager.getSubscription() ?? null;
 }
 
+class SaveError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
+/** Drops a browser subscription that another account left behind. */
+export async function releaseForeignSubscription(): Promise<void> {
+  const subscription = await deviceSubscription();
+  if (!subscription) return;
+  await saveSubscription(subscription).catch(async error => {
+    if (error instanceof SaveError && error.code === "endpoint_in_use") await subscription.unsubscribe();
+  });
+}
+
 /** Stores the subscription for the signed-in owner and returns its id. Safe to repeat. */
 export async function saveSubscription(subscription: PushSubscription): Promise<string> {
   const { endpoint, keys } = subscription.toJSON();
@@ -17,15 +32,26 @@ export async function saveSubscription(subscription: PushSubscription): Promise<
     method: api.subscribe.method, headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } }),
   });
-  if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "Could not turn notifications on.");
+  if (!response.ok) {
+    const failure = await response.json().catch(() => null);
+    throw new SaveError(failure?.message ?? "Could not turn notifications on.", failure?.code);
+  }
   return api.subscribe.response.parse(await response.json()).id;
 }
 
 export async function subscribeDevice(publicKey: string): Promise<void> {
   await navigator.serviceWorker.register("/sw.js");
   const registration = await navigator.serviceWorker.ready;
-  const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey });
-  await saveSubscription(subscription);
+  const options = { userVisibleOnly: true, applicationServerKey: publicKey };
+  const subscription = await registration.pushManager.subscribe(options);
+  try {
+    await saveSubscription(subscription);
+  } catch (error) {
+    if (!(error instanceof SaveError) || error.code !== "endpoint_in_use") throw error;
+    // Another account used this browser. A new address takes its place and stops its alerts here.
+    await subscription.unsubscribe();
+    await saveSubscription(await registration.pushManager.subscribe(options));
+  }
 }
 
 /** Stops alerts to this browser, on the server and in the browser. */

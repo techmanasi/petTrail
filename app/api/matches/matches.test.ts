@@ -136,6 +136,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const found = (await near(here)).find(item => item.pet.id === petId)!;
     expect(found.sightings).toHaveLength(1);
     expect(JSON.stringify(found.sightings)).not.toMatch(/lat|lon|description/);
+    // The reporter's own words stay private until the owner confirms the sighting.
+    expect(found.sightings[0]).toMatchObject({ confirmed: false, generalArea: null });
     expect((await near({ lat: -40, lon: 170 })).some(item => item.pet.id === petId)).toBe(false);
     await apiHandlers.reject(ownerRequest("http://test", "POST"), context());
     expect((await near(here)).find(item => item.pet.id === petId)?.sightings ?? []).toHaveLength(0);
