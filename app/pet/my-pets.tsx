@@ -61,14 +61,12 @@ export function MyPetsView({ state, onChanged }: { state: MyPetsState; onChanged
   }
 
   const header = <FlyerHeader title="My pets" status="Owner HQ · Test data only" />;
-  const home = <Link className="pt-btn pt-btn-secondary" href="/">Back to home</Link>;
 
   if (state.status === "signedOut") {
     return (
       <Screen header={header} onSubmit={submit} action={
         <>
           <PrimaryButton type="submit" disabled={busy}>{mode === "signup" ? "Create account" : "Log in"}</PrimaryButton>
-          {home}
         </>
       }>
         <p>Log in to see your lost pets, sightings and messages.</p>
@@ -90,7 +88,6 @@ export function MyPetsView({ state, onChanged }: { state: MyPetsState; onChanged
     <Screen header={header} action={
       <>
         <Link className="pt-btn pt-btn-primary" href="/lost">Report a lost pet</Link>
-        {home}
       </>
     }>
       {state.status === "loading" && <p role="status">Loading…</p>}
@@ -105,8 +102,6 @@ export function MyPetsView({ state, onChanged }: { state: MyPetsState; onChanged
             {pet.name} · {pet.status}
           </Link>
         ))}
-        <SecondaryButton disabled={busy} onClick={() => void post(api.signOut.path)}>Log out</SecondaryButton>
-        {error && <p role="alert" className="pt-field-error">{error}</p>}
       </>}
     </Screen>
   );

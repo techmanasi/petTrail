@@ -1,5 +1,9 @@
 "use client";
 
+import { LOCATION_WARNING } from "@/app/_components/locationWarning";
+import { AppearancePicker } from "@/app/_components/AppearancePicker";
+import { EMPTY_APPEARANCE } from "./appearance";
+import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -69,6 +73,7 @@ const INITIAL_VALUES: LostFormValues = {
   name: "",
   species: "cat",
   outdoorAccess: "indoor",
+  appearance: EMPTY_APPEARANCE,
   description: "",
   generalArea: "",
   lastSeenAtLocal: "",
@@ -346,31 +351,6 @@ export function LostReportClient() {
     } catch {
       setAuthError("Network error while signing in. Please try again.");
       return null;
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
-  async function handleLogout() {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const res = await fetch("/api/intake/auth/logout", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        setAuthError(await readApiError(res, "Could not log out"));
-        return;
-      }
-      setOwner(null);
-      setExistingPets([]);
-      setPetsError(null);
-      setActivePet(null);
-      setConsents(null);
-      setConsentsOpen(false);
-    } catch {
-      setAuthError("Could not log out. Please try again.");
     } finally {
       setAuthBusy(false);
     }
@@ -675,6 +655,7 @@ export function LostReportClient() {
           <p className="pt-data" style={{ margin: 0 }}>
             Adding photos later automatically re-checks earlier sightings.
           </p>
+          <TermsNote />
           <div className="pt-grid-3">
             {PHOTO_SLOTS.map(({ key, label }) => {
               const slot = slots[key];
@@ -718,18 +699,6 @@ export function LostReportClient() {
             {photoBusy ? "Uploading photos..." : "Upload selected photos"}
           </SecondaryButton>
         </section>
-
-        <Link
-          href="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            minHeight: "var(--touch-min)",
-            fontWeight: 600,
-          }}
-        >
-          Back to home
-        </Link>
       </Screen>
     );
   }
@@ -802,9 +771,6 @@ export function LostReportClient() {
               Signed in as <strong>{owner.login}</strong>
             </p>
             <div className="pt-row">
-              <SecondaryButton disabled={authBusy} onClick={() => void handleLogout()}>
-                Log out
-              </SecondaryButton>
               <SecondaryButton
                 onClick={() => {
                   const next = !consentsOpen;
@@ -1024,6 +990,14 @@ export function LostReportClient() {
           </div>
         </div>
 
+        <AppearancePicker
+          value={values.appearance ?? EMPTY_APPEARANCE}
+          onChange={(appearance) => {
+            setValues((prev) => ({ ...prev, appearance }));
+            setFieldErrors((prev) => ({ ...prev, description: undefined }));
+          }}
+        />
+
         <TextField
           label="Description"
           name="description"
@@ -1036,9 +1010,8 @@ export function LostReportClient() {
             setFieldErrors((prev) => ({ ...prev, description: undefined }));
           }}
           placeholder="Grey cat with a small white tail tip and green eyes."
-          hint="Colour, size, markings, collar. No personal details."
+          hint="Optional if you chose above. No personal details."
           error={fieldErrors.description}
-          required
         />
       </section>
 
@@ -1078,7 +1051,7 @@ export function LostReportClient() {
 
         <LocationPicker
           label="Last-seen location"
-          hint="Tap the map to drop a pin, or use your location."
+          hint="Search, tap the map or use your location. Drag the pin to adjust it."
           latText={values.latText}
           lonText={values.lonText}
           onCoordsChange={({ latText, lonText }) => {
@@ -1096,6 +1069,19 @@ export function LostReportClient() {
           disabled={submitting}
           required
         />
+
+        <ChoiceChip
+          label="Show my exact location"
+          selected={values.shareLocation ?? false}
+          onClick={() => setValues((prev) => ({ ...prev, shareLocation: !prev.shareLocation }))}
+        />
+        {values.shareLocation ? (
+          <p role="alert" style={{ margin: 0, fontWeight: 600, border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--flyer)", padding: "12px" }}>
+            {LOCATION_WARNING}.
+          </p>
+        ) : (
+          <p className="pt-data" style={{ margin: 0 }}>Off: the announcement shows only the general area.</p>
+        )}
       </section>
 
       <section className="pt-stack" aria-labelledby="lost-ownership-heading">
@@ -1139,7 +1125,7 @@ export function LostReportClient() {
         <ConsentCheckbox
           id="consent-lost-report"
           checked={values.consentLostReport}
-          label="I agree to publish this lost pet report (notice v1)."
+          label="I agree to publish this lost pet report and accept the terms (notice v2)."
           detail="Required. Shared with PetTrail community for matching. Test data only."
           error={fieldErrors.consentLostReport}
           onChange={(next) => {
@@ -1147,10 +1133,11 @@ export function LostReportClient() {
             setFieldErrors((prev) => ({ ...prev, consentLostReport: undefined }));
           }}
         />
+        <TermsNote />
         <ConsentCheckbox
           id="consent-lost-model"
           checked={values.consentModelProcessing}
-          label="I agree to automated photo and text extraction (notice v1)."
+          label="I agree to automated photo and text extraction (notice v2)."
           detail="Optional. Helps match possible sightings by appearance. Test data only."
           onChange={(next) =>
             setValues((prev) => ({ ...prev, consentModelProcessing: next }))
@@ -1171,18 +1158,6 @@ export function LostReportClient() {
           {submitError}
         </div>
       ) : null}
-
-      <Link
-        href="/"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          minHeight: "var(--touch-min)",
-          fontWeight: 600,
-        }}
-      >
-        Back to home
-      </Link>
     </Screen>
   );
 }

@@ -1,3 +1,5 @@
+import { composeDescription, EMPTY_APPEARANCE, type Appearance } from "./appearance";
+import { TERMS_NOTICE_VERSION } from "@/contracts/terms";
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
 import type { Pet } from "@/contracts/domain";
@@ -13,7 +15,7 @@ export type CreatePetBody = ApiRequest<"createPet">["body"];
 export type PetSpecies = Pet["species"];
 export type OutdoorAccess = Pet["outdoorAccess"];
 
-export const LOST_NOTICE_VERSION = "1";
+export const LOST_NOTICE_VERSION = TERMS_NOTICE_VERSION;
 export const PHOTO_SLOTS = [
   { key: "face", label: "Face" },
   { key: "side", label: "Side" },
@@ -26,6 +28,8 @@ export interface LostFormValues {
   name: string;
   species: PetSpecies;
   outdoorAccess: OutdoorAccess;
+  appearance?: Appearance;
+  shareLocation?: boolean;
   description: string;
   generalArea: string;
   lastSeenAtLocal: string;
@@ -83,8 +87,8 @@ export function validateLostForm(values: LostFormValues): LostFormErrors {
   } else if (nameProblem) {
     errors.name = nameProblem;
   }
-  if (!values.description.trim()) {
-    errors.description = "Describe your pet's colour, size, or markings.";
+  if (!composeDescription(values.appearance ?? EMPTY_APPEARANCE, values.description)) {
+    errors.description = "Choose a colour, size or marking, or describe your pet.";
   }
   const areaProblem = publicTextProblem(values.generalArea, "General area", MAX_GENERAL_AREA);
   if (!values.generalArea.trim()) {
@@ -154,9 +158,10 @@ export function buildCreatePetPayload(values: LostFormValues): CreatePetBody {
     name: values.name.trim(),
     species: values.species,
     outdoorAccess: values.outdoorAccess,
-    description: values.description.trim(),
+    description: composeDescription(values.appearance ?? EMPTY_APPEARANCE, values.description),
     generalArea: values.generalArea.trim(),
     lastSeen: coords.point,
+    shareLocation: values.shareLocation ?? false,
     lastSeenAt,
     ownershipQuestion: values.ownershipQuestion.trim(),
     ownershipAnswer: values.ownershipAnswer.trim(),

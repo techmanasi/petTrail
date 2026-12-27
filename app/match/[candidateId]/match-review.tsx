@@ -7,7 +7,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
-import { FlyerHeader, PhotoSlot, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
+import { UNSURE_REASONS, type UnsureBody } from "@/contracts/unsure";
+import { ChoiceChip, FlyerHeader, PhotoSlot, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
 import { OwnerResource, requestOwner } from "@/app/pet/owner-resource";
 import { usePhotoUrl } from "../photo-url";
 
@@ -22,7 +23,7 @@ export function MatchReview({ candidateId }: { candidateId: string }) {
   );
 }
 
-type Phase = "form" | "confirming" | "rejecting" | "confirmed" | "rejected";
+type Phase = "form" | "confirming" | "rejecting" | "confirmed" | "rejected" | "unsure" | "saving" | "saved";
 
 /** Confirms the match; returns the message to show when it was not saved. */
 export async function confirmMatch(candidateId: string, answer: string): Promise<string | null> {
@@ -44,13 +45,31 @@ export function ReviewView({ data }: { data: ReviewData }) {
   const [phase, setPhase] = useState<Phase>("form");
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
+  const [reason, setReason] = useState<UnsureBody["reason"] | null>(null);
+  const [note, setNote] = useState("");
+  const [wentBack, setWentBack] = useState(false);
   const ownerPhoto = usePhotoUrl(pet.photoIds[0] ?? null);
   const sightingPhoto = usePhotoUrl(sighting.photoIds[0] ?? null);
-  const busy = phase === "confirming" || phase === "rejecting";
+  const busy = phase === "confirming" || phase === "rejecting" || phase === "saving";
+  const choosing = phase === "unsure" || phase === "saving";
+
+  async function saveUnsure() {
+    if (!reason) return;
+    setPhase("saving");
+    setError("");
+    try {
+      await requestOwner(api.unsure, data.id, { headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reason === "other" ? { reason, note: note.trim() } : { reason }) });
+      setPhase("saved");
+    } catch {
+      setPhase("unsure");
+      setError(SAVE_FAILED);
+    }
+  }
 
   async function decide(kind: "confirm" | "reject", event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
-    if (busy) return;
+    if (busy || choosing) return;
     setPhase(kind === "confirm" ? "confirming" : "rejecting");
     setError("");
     try {
@@ -76,7 +95,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
     return (
       <Screen
         header={<FlyerHeader title={`Yes, that is ${pet.name}`} status={`Confirmed sighting · ${sighting.generalArea}`} />}
-        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
       >
         <p role="status">Confirmed. The search area now centres on this sighting, and this sighting appears on your map.</p>
         <p className="pt-data">Message the reporter from your HQ to arrange the handover.</p>
@@ -88,9 +107,20 @@ export function ReviewView({ data }: { data: ReviewData }) {
     return (
       <Screen
         header={<FlyerHeader title="Not my cat" tone="ink" status="Sighting stays unlisted" />}
-        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
       >
         <p role="status">Rejected. This sighting stays unlisted and your search area is unchanged.</p>
+      </Screen>
+    );
+  }
+
+  if (phase === "saved") {
+    return (
+      <Screen
+        header={<FlyerHeader title="Not sure" tone="ink" status="Sighting stays open" />}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
+      >
+        <p role="status">Saved. Nothing has changed on your map, and you can check this sighting again later.</p>
       </Screen>
     );
   }
@@ -113,7 +143,14 @@ export function ReviewView({ data }: { data: ReviewData }) {
           status={`Possible match, not certain · ${method === "photo" ? "Photo check" : "Description check"} · rank ${rank}`}
         />
       }
-      action={
+      action={choosing ? (
+        <>
+          <PrimaryButton type="button" disabled={busy || !reason || (reason === "other" && !note.trim())} onClick={() => void saveUnsure()}>
+            {phase === "saving" ? "Saving…" : "Save as not sure"}
+          </PrimaryButton>
+          <SecondaryButton type="button" disabled={busy} onClick={() => { setWentBack(true); setPhase("form"); }}>Go back</SecondaryButton>
+        </>
+      ) : (
         <>
           <PrimaryButton type="submit" disabled={busy || answer.trim().length === 0}>
             {phase === "confirming" ? "Confirming…" : `Yes, that's ${pet.name}`}
@@ -121,10 +158,12 @@ export function ReviewView({ data }: { data: ReviewData }) {
           <SecondaryButton type="button" disabled={busy} onClick={() => void decide("reject")}>
             {phase === "rejecting" ? "Rejecting…" : "Not my cat"}
           </SecondaryButton>
+          <SecondaryButton type="button" disabled={busy} autoFocus={wentBack} onClick={() => setPhase("unsure")}>Not sure</SecondaryButton>
         </>
-      }
+      )}
       onSubmit={event => void decide("confirm", event)}
     >
+      <Link className="pt-btn pt-btn-secondary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>
       <p className="pt-data" role="note">
         Possible match, not certain. Photos and descriptions can look alike. Look carefully before you answer.
       </p>
@@ -151,18 +190,32 @@ export function ReviewView({ data }: { data: ReviewData }) {
           {sighting.location.lat.toFixed(2)}, {sighting.location.lon.toFixed(2)} · point rounded until you confirm
         </p>
       )}
-      <h2 className="pt-heading">Ownership question</h2>
-      <p>{ownershipQuestion}</p>
-      <TextField
-        label="Your answer"
-        name="answer"
-        value={answer}
-        onChange={event => setAnswer(event.currentTarget.value)}
-        multiline
-        required
-        disabled={busy}
-        hint="Answer the question in your own words. It is saved with the confirmation."
-      />
+      {choosing && (
+        <section className="pt-stack" aria-labelledby="unsure-heading">
+          <h2 id="unsure-heading" className="pt-heading">Why are you not sure?</h2>
+          <div className="pt-row" role="group" aria-labelledby="unsure-heading" style={{ flexWrap: "wrap" }}>
+            {(Object.keys(UNSURE_REASONS) as UnsureBody["reason"][]).map(key => (
+              <ChoiceChip key={key} autoFocus={key === "image"} label={UNSURE_REASONS[key]} selected={reason === key} disabled={busy} onClick={() => setReason(key)} />
+            ))}
+          </div>
+          {reason === "other" && <TextField label="Your reason" name="unsureNote" value={note} maxLength={200} disabled={busy}
+            onChange={event => setNote(event.currentTarget.value)} />}
+        </section>
+      )}
+      {!choosing && <>
+        <h2 className="pt-heading">Ownership question</h2>
+        <p>{ownershipQuestion}</p>
+        <TextField
+          label="Your answer"
+          name="answer"
+          value={answer}
+          onChange={event => setAnswer(event.currentTarget.value)}
+          multiline
+          required
+          disabled={busy}
+          hint="Answer the question in your own words. It is saved with the confirmation."
+        />
+      </>}
       <p className="pt-data" role="status">The reporter&apos;s contact details stay private until you confirm.</p>
       {error && <p role="alert">{error}</p>}
     </Screen>

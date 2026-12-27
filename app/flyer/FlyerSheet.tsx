@@ -41,7 +41,7 @@ function FlyerCard({ pet, photoSrc, qrSrc, qrState, number }: FlyerSheetProps & 
     >
       <div className="pt-flyer-top">
         <p className="pt-flyer-kicker">Lost {species}</p>
-        <h3 className="pt-flyer-name">{pet.name}</h3>
+        <h2 className="pt-flyer-name">{pet.name}</h2>
       </div>
 
       {photoSrc ? (
@@ -67,6 +67,9 @@ function FlyerCard({ pet, photoSrc, qrSrc, qrState, number }: FlyerSheetProps & 
         <div className="pt-flyer-area-block">
           <span className="pt-flyer-label">General area</span>
           <p className="pt-flyer-area">{pet.generalArea}</p>
+          {pet.exactLocation ? (
+            <span className="pt-flyer-label">{pet.exactLocation.lat.toFixed(5)}, {pet.exactLocation.lon.toFixed(5)}</span>
+          ) : null}
         </div>
         <div className="pt-flyer-qr">
           {qrState === "ready" && qrSrc ? (
@@ -96,7 +99,7 @@ function FlyerCard({ pet, photoSrc, qrSrc, qrState, number }: FlyerSheetProps & 
 
 export function FlyerSheet({ pet, photoSrc, qrSrc, qrState }: FlyerSheetProps) {
   return (
-    <div className="pt-flyer-preview">
+    <div className="pt-flyer-preview" tabIndex={0} role="group" aria-label="Flyer preview">
       <div className="pt-flyer-sheet" data-testid="flyer-sheet">
         {[1, 2, 3, 4].map((number) => (
           <FlyerCard

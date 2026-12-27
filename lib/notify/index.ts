@@ -164,6 +164,15 @@ async function nearbyTargets(pool: PoolLike, petId: string): Promise<Target[]> {
     });
 }
 
+/** Owners who have paused this kind of alert right now. */
+async function pausedOwners(pool: PoolLike, ownerIds: string[], kind: "candidate" | "nearby"): Promise<Set<string>> {
+  const column = kind === "candidate" ? "sighting_alerts_paused_until" : "nearby_alerts_paused_until";
+  const result = await pool.query(
+    `SELECT id FROM owners WHERE id = ANY($1::uuid[]) AND ${column} > now()`, [ownerIds],
+  );
+  return new Set(result.rows.map(row => String(row.id)));
+}
+
 async function alertAlreadyRecorded(pool: PoolLike, target: Target, kind: string): Promise<boolean> {
   const result = target.candidateId
     ? await pool.query(
@@ -221,10 +230,17 @@ export const notify: Notify = async (rawInput) => {
   let delivered = 0;
   let skipped = 0;
 
+  const paused = await pausedOwners(pool, ownerIds, input.kind);
+
   for (const target of pendingTargets) {
-    const subscriptions = byOwner.get(target.ownerId) ?? [];
+    // A paused alert is dropped, not queued: it is recorded so it is not sent later.
+    const isPaused = paused.has(target.ownerId);
+    if (isPaused) skipped += 1;
+    const subscriptions = isPaused ? [] : byOwner.get(target.ownerId) ?? [];
     let targetDelivered = 0;
-    const url = await shareLink(target.petId);
+    const url = target.candidateId
+      ? `${baseUrl()}/match/${encodeURIComponent(target.candidateId)}`
+      : await shareLink(target.petId);
     const payload = JSON.stringify({
       kind: input.kind,
       title: target.title,
@@ -257,7 +273,7 @@ export const notify: Notify = async (rawInput) => {
        ON CONFLICT DO NOTHING`,
       [
         randomUUID(), target.ownerId, target.candidateId, target.petId, input.kind,
-        targetDelivered > 0 ? "delivered" : "skipped",
+        isPaused ? "paused" : targetDelivered > 0 ? "delivered" : "skipped",
         new Date().toISOString(), target.retentionUntil,
       ],
     );

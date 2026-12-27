@@ -1,5 +1,7 @@
 "use client";
 
+import { OwnerPhotos } from "./OwnerPhotos";
+import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -567,9 +569,6 @@ export function SightingClient() {
             <SecondaryButton fullWidth onClick={handleReportAnother}>
               Report another sighting
             </SecondaryButton>
-            <Link href="/" className="pt-btn pt-btn-secondary pt-btn-full">
-              Back to home
-            </Link>
           </>
         }
       >
@@ -911,6 +910,8 @@ export function SightingClient() {
           <p className="pt-data" style={{ margin: 0, color: "var(--ink)" }}>
             {displayedTargetPet.publicDescription} · {displayedTargetPet.generalArea}
           </p>
+          <OwnerPhotos petName={displayedTargetPet.name} photoIds={displayedTargetPet.photoIds} />
+          <Link className="pt-btn pt-btn-secondary" href={`/share/${displayedTargetPet.id}`}>Back to the lost pet report</Link>
         </section>
       ) : targetPetError && queryPetId ? (
         <div
@@ -996,7 +997,7 @@ export function SightingClient() {
 
         <LocationPicker
           label="Exact location"
-          hint="Tap the map to drop a pin, or use your location."
+          hint="Search, tap the map or use your location. Drag the pin to adjust it."
           latText={values.latText}
           lonText={values.lonText}
           onCoordsChange={({ latText, lonText }) => {
@@ -1043,7 +1044,7 @@ export function SightingClient() {
         <ConsentCheckbox
           id="consent-sighting-report"
           checked={values.consentSightingReport}
-          label="I agree to submit this sighting report (notice v1)."
+          label="I agree to submit this sighting report and accept the terms (notice v2)."
           detail="Required. Sets a first-party guest cookie to track message allowance and replies. Test data only."
           error={fieldErrors.consentSightingReport}
           onChange={(next) => {
@@ -1051,10 +1052,11 @@ export function SightingClient() {
             setFieldErrors((prev) => ({ ...prev, consentSightingReport: undefined }));
           }}
         />
+        <TermsNote />
         <ConsentCheckbox
           id="consent-sighting-model"
           checked={values.consentModelProcessing}
-          label="I agree to automated photo and text extraction (notice v1)."
+          label="I agree to automated photo and text extraction (notice v2)."
           detail="Optional. Helps match possible lost pets by appearance. Test data only."
           onChange={(next) =>
             setValues((prev) => ({ ...prev, consentModelProcessing: next }))
@@ -1075,18 +1077,6 @@ export function SightingClient() {
           {submitError}
         </div>
       ) : null}
-
-      <Link
-        href="/"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          minHeight: "var(--touch-min)",
-          fontWeight: 600,
-        }}
-      >
-        Back to home
-      </Link>
     </Screen>
   );
 }

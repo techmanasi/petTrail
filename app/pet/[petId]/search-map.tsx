@@ -248,6 +248,7 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
   }
 
   return (
+    <>
     <figure
       style={{
         position: "relative",
@@ -268,6 +269,10 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
         </span>
       </figcaption>
     </figure>
+    {sorted.some(c => c.sighting.decision !== "rejected") && <p className="pt-data" style={{ margin: 0 }}>
+      Numbered pins: solid edge is confirmed, dashed edge is not yet confirmed.
+    </p>}
+    </>
   );
 }
 

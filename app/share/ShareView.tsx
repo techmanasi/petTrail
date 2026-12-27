@@ -95,8 +95,16 @@ export function ShareView({ state, onRetry }: ShareViewProps) {
               <p className="pt-share-area">{pet.generalArea}</p>
             </div>
             <p className="pt-data pt-share-note">
-              This page shows only the general area. No phone number or exact location is shared.
+              {pet.exactLocation
+                ? "The owner chose to show where the pet was last seen. No phone number is shared."
+                : "This page shows only the general area. No phone number or exact location is shared."}
             </p>
+            {pet.exactLocation ? (
+              <a className="pt-btn pt-btn-secondary" target="_blank" rel="noopener noreferrer"
+                href={`https://www.openstreetmap.org/?mlat=${pet.exactLocation.lat}&mlon=${pet.exactLocation.lon}#map=17/${pet.exactLocation.lat}/${pet.exactLocation.lon}`}>
+                Last seen: {pet.exactLocation.lat.toFixed(5)}, {pet.exactLocation.lon.toFixed(5)}
+              </a>
+            ) : null}
           </section>
 
           {pet.approvedFlyerText ? (

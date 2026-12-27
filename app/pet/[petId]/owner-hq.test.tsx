@@ -2,7 +2,9 @@
 // contract-shaped fixtures without any network. The map itself only starts in
 // a browser effect, so server rendering must stay safe.
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 import type { ApiResponse } from "@/contracts/http";
 import { HqView, OwnerHq } from "./owner-hq";
 import { SearchAreaList } from "./search-map";

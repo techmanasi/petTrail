@@ -686,3 +686,162 @@ label.pt-photo-slot:has(.pt-photo-slot-input:focus-visible) {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* Bottom navigation and its menu */
+.pt-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  max-width: var(--frame-width);
+  height: var(--nav-height);
+  margin: 0 auto;
+  border-top: var(--border-width) solid var(--ink);
+  background-color: var(--paper);
+}
+
+.pt-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border: 0;
+  background-color: transparent;
+  color: var(--ink);
+  font-family: var(--type-body);
+  font-weight: 600;
+  font-size: var(--text-data);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The current page is inverted and underlined, so it does not rely on colour. */
+.pt-nav-item[aria-current="page"],
+.pt-nav-item[data-current],
+.pt-nav-item[aria-expanded="true"] {
+  background-color: var(--ink);
+  color: var(--flyer);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pt-nav-item:focus-visible {
+  outline-offset: -5px;
+}
+
+.pt-nav-item[aria-current="page"]:focus-visible,
+.pt-nav-item[data-current]:focus-visible,
+.pt-nav-item[aria-expanded="true"]:focus-visible {
+  outline-color: var(--flyer);
+}
+
+.pt-nav-bars {
+  width: 20px;
+  height: 14px;
+  border-top: var(--border-width) solid currentColor;
+  border-bottom: var(--border-width) solid currentColor;
+  display: flex;
+  align-items: center;
+}
+
+.pt-nav-bars::before {
+  content: "";
+  width: 100%;
+  border-top: var(--border-width) solid currentColor;
+}
+
+.pt-nav-menu {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: 240px;
+  border: var(--border-width) solid var(--ink);
+  background-color: var(--field);
+}
+
+.pt-nav-menu > * {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-height);
+  margin: 0;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background-color: transparent;
+  color: var(--ink);
+  font-family: var(--type-body);
+  font-weight: 600;
+  font-size: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pt-nav-menu > p {
+  display: block;
+  font-weight: 400;
+  cursor: default;
+}
+
+.pt-nav-menu[hidden] {
+  display: none;
+}
+
+@media screen {
+  .pt-screen {
+    height: calc(100dvh - var(--nav-height));
+  }
+}
+
+/* Short windows and high zoom: let the whole page scroll instead of squeezing the middle. */
+@media screen and (max-height: 560px) {
+  .pt-screen {
+    height: auto;
+    min-height: calc(100dvh - var(--nav-height));
+    overflow: visible;
+  }
+
+  .pt-screen-main,
+  .pt-screen-form,
+  .pt-screen-body {
+    flex: 1 0 auto;
+  }
+
+  .pt-screen-body {
+    overflow: visible;
+  }
+}
+
+@media print {
+  .pt-nav {
+    display: none;
+  }
+}
+
+/* Map controls come from the map library: give them our focus ring and touch size. */
+.maplibregl-map :focus-visible {
+  outline: 3px solid var(--trail);
+  outline-offset: -3px;
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: var(--touch-min);
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  width: var(--touch-min);
+  height: var(--touch-min);
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* A pin that is still waiting also has a dashed edge, not only a different colour. */
+.pt-map-pin.pt-map-pin-pending {
+  border-style: dashed;
+}

@@ -153,7 +153,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     expect((await pool.query("SELECT COUNT(*)::int AS count FROM report_credits WHERE guest_id = $1", [guestId])).rows[0].count).toBe(2);
   });
 
-  it("enforces uploader access and deletes the stored photo", async () => {
+  it("enforces uploader access, and removing a photo hides it but keeps the file", async () => {
     const handlers = dependencies();
     const petId = await createPet(handlers);
     const reportId = randomUUID();
@@ -168,7 +168,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     const removed = await handlers.deletePhoto(new Request("http://test/photo", { method: "DELETE", headers: { "x-test-guest": guestId } }), context);
     expect(removed.status).toBe(200);
     expect((await pool.query("SELECT 1 FROM photos WHERE id = $1", [photoId])).rowCount).toBe(0);
-    await expect(readFile(photoPath(photoId))).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await pool.query("SELECT deleted_at IS NOT NULL AS removed FROM photos_all WHERE id = $1", [photoId])).rows).toEqual([{ removed: true }]);
+    expect((await readFile(photoPath(photoId))).length).toBeGreaterThan(0);
+  });
+
+  it("removing a listing hides the pet and its photos and keeps the rows and files", async () => {
+    const handlers = dependencies();
+    const petId = await createPet(handlers);
+    const form = new FormData();
+    form.set("metadata", JSON.stringify({}));
+    form.set("file", await jpeg());
+    const added = await handlers.addPetPhoto(new Request("http://test/photo", { method: "POST", headers: { "x-test-owner": ownerId }, body: form }),
+      { params: Promise.resolve({ petId }) });
+    const photoId = (await added.json()).id;
+    const removed = await handlers.deletePet(new Request("http://test/pet", { method: "DELETE", headers: { "x-test-owner": ownerId } }),
+      { params: Promise.resolve({ petId }) });
+    expect(removed.status).toBe(200);
+    for (const [view, id] of [["pets", petId], ["photos", photoId]]) {
+      expect((await pool.query(`SELECT 1 FROM ${view} WHERE id = $1`, [id])).rowCount).toBe(0);
+      expect((await pool.query(`SELECT 1 FROM ${view}_all WHERE id = $1 AND deleted_at IS NOT NULL`, [id])).rowCount).toBe(1);
+    }
+    expect((await readFile(photoPath(photoId))).length).toBeGreaterThan(0);
   });
 
   it("stores a consented embedding returned by the embedding service", async () => {

@@ -5,6 +5,7 @@
 // the file part). No mocks in the app: failures are shown, never faked.
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { TermsNote } from "@/app/_components/TermsNote";
 import { api } from "@/contracts/http";
 import { FlyerHeader, PhotoSlot, PrimaryButton, Screen, TextField } from "@/ui";
 import { requestOwner } from "../../owner-resource";
@@ -52,6 +53,7 @@ export function AddPhoto({ petId }: { petId: string }) {
       onSubmit={submit}
     >
       <p>Adding a photo helps check possible sightings. Descriptions still work on their own.</p>
+      <TermsNote />
       <PhotoSlot
         label="New photo"
         caption={fileName ? fileName : "Choose a file"}

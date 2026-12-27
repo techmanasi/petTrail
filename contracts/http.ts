@@ -9,6 +9,8 @@ import { subscription } from "./notify";
 import { publicPet } from "./public-pet";
 import { publicGeneralArea, publicPetName } from "./public-text";
 import { agentResult, agentStep } from "./agent";
+import { alertSettings, setPause } from "./alerts";
+import { unsureBody } from "./unsure";
 
 const none = z.undefined();
 const empty = z.strictObject({});
@@ -23,7 +25,7 @@ function intakeConsents(required: "lost_report" | "sighting_report") {
     `Consent for ${required} is required`);
 }
 const newPet = Pet.pick({ description: true, species: true, outdoorAccess: true, lastSeen: true, lastSeenAt: true })
-  .extend({ name: publicPetName, generalArea: publicGeneralArea, ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: intakeConsents("lost_report") });
+  .extend({ name: publicPetName, generalArea: publicGeneralArea, ownershipQuestion: nonempty, ownershipAnswer: nonempty, shareLocation: z.boolean().optional(), consents: intakeConsents("lost_report") });
 // Multipart fields: metadata is JSON text, file is a single binary part.
 // Validate decoded metadata and the File together before performing any writes.
 const sightingUpload = z.strictObject({
@@ -39,11 +41,13 @@ const sightingView = z.discriminatedUnion("decision", [
   evidence.extend({ decision: z.enum(["pending", "rejected"]), location: coarsePoint }),
   evidence.extend({ decision: z.literal("confirmed"), location: point }),
 ]);
-const review = z.strictObject({ id, petId: id, sighting: sightingView, score: probability, method: z.enum(["text", "photo"]), rank: z.int().min(1).max(5) });
+const review = z.strictObject({ id, petId: id, sighting: sightingView, score: probability, method: z.enum(["text", "photo"]), rank: z.int().min(1).max(5),
+  // Set when the owner answered "Not sure"; the decision stays pending.
+  unsureReason: z.string().optional() });
 const reviewPet = Pet.pick({ id: true, name: true, species: true, description: true, generalArea: true })
   .extend({ photoIds: z.array(id) });
 const diary = z.strictObject({ pet: Pet, candidates: z.array(review), radiusMetres: z.number().nonnegative().nullable(),
-  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep), latestDrafts: agentResult.shape.drafts });
+  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep), latestDrafts: agentResult.shape.drafts, shareLocation: z.boolean().optional() });
 const message = z.strictObject({ id, sender: z.enum(["owner", "reporter"]), body: nonempty, createdAt: instant });
 const thread = z.strictObject({ id, messages: z.array(message), balance: balance.nullable() });
 const directoryEntry = z.strictObject({ id, label: nonempty, kind: z.enum(["clinic", "volunteer", "shelter"]), generalArea: nonempty });
@@ -74,6 +78,11 @@ export const api = {
     z.strictObject({ sightingId: id, threadId: id.nullable(), privateLink: nonempty.nullable(), balance: balance.nullable() }), "multipart/form-data"),
   deleteSighting: route("DELETE", "/api/intake/sightings/:sightingId", "reporter", sightingParams, none, ok, "none"),
   deletePhoto: route("DELETE", "/api/intake/photos/:photoId", "reporter", photoParams, none, ok, "none"),
+  getAlertSettings: route("GET", "/api/intake/alerts", "owner", empty, none, alertSettings, "none"),
+  setAlertPause: route("PUT", "/api/intake/alerts", "owner", empty, setPause, alertSettings),
+  // Place names from a public geocoder, for moving the map. Sent only when the user presses Search.
+  searchPlaces: route("POST", "/api/intake/places", "public", empty, z.strictObject({ q: z.string().trim().min(2).max(120), near: point.optional() }),
+    z.array(z.strictObject({ name: nonempty, lat: z.number(), lon: z.number() }))),
   // Successful response is sanitized image bytes, with the corresponding image Content-Type.
   readPhoto: route("GET", "/api/intake/photos/:photoId", "photoViewer", photoParams, none, z.instanceof(Blob), "none"),
   extract: route("POST", "/api/intake/extract", "reporter", empty, extractionRequest, extractionResult),
@@ -86,10 +95,12 @@ export const api = {
   listPets: route("GET", "/api/matches/pets", "owner", empty, none, z.array(Pet), "none"),
   publicPet: route("GET", "/api/matches/share/:petId", "public", petParams, none, publicPet, "none"),
   editThreshold: route("PATCH", "/api/matches/pets/:petId", "petOwner", petParams, z.strictObject({ falseAlertRate: probability }), ok),
+  setShareLocation: route("PUT", "/api/matches/pets/:petId/location", "petOwner", petParams, z.strictObject({ shareLocation: z.boolean() }), ok),
   markFound: route("POST", "/api/matches/pets/:petId/found", "petOwner", petParams, none, ok, "none"),
   review: route("GET", "/api/matches/:candidateId", "petOwner", candidateParams, none,
     review.extend({ pet: reviewPet, ownershipQuestion: nonempty }), "none"),
   confirm: route("POST", "/api/matches/:candidateId/confirm", "petOwner", candidateParams, z.strictObject({ answer: nonempty }), review),
+  unsure: route("POST", "/api/matches/:candidateId/unsure", "petOwner", candidateParams, unsureBody, ok),
   reject: route("POST", "/api/matches/:candidateId/reject", "petOwner", candidateParams, none, ok, "none"),
   // B4 relay. Private-link exchange sets an HttpOnly thread-scoped cookie.
   openThread: route("POST", "/api/relay/access", "public", empty, z.strictObject({ token: nonempty }), z.strictObject({ threadId: id })),
@@ -98,6 +109,7 @@ export const api = {
   sendMessage: route("POST", "/api/relay/threads/:threadId", "threadMember", threadParams, z.strictObject({ body: nonempty }), thread),
   getBalance: route("GET", "/api/relay/balance", "reporter", empty, none, balance.nullable(), "none"),
   // N2 community adapters use N1 for push subscriptions.
+  pushKey: route("GET", "/community/api/push-key", "public", empty, none, z.strictObject({ publicKey: z.string().nullable() }), "none"),
   subscribe: route("POST", "/community/api/subscriptions", "owner", empty, subscription, identifier),
   unsubscribe: route("DELETE", "/community/api/subscriptions/:id", "owner", identifier, none, ok, "none"),
   optInNearby: route("PUT", "/community/api/home-area", "owner", empty, z.strictObject({ generalArea: nonempty, center: coarsePoint, consentId: id }), ok),
