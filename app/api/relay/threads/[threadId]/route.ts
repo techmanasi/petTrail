@@ -1,9 +1,4 @@
-import { NotImplemented } from "@/contracts/stub";
+import { relayHandlers } from "../../default";
 
-export function GET(): never {
-  throw new NotImplemented("B4 readThread");
-}
-
-export function POST(): never {
-  throw new NotImplemented("B4 sendMessage");
-}
+export const GET = relayHandlers.readThread;
+export const POST = relayHandlers.sendMessage;

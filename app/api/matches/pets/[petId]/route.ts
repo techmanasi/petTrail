@@ -1,9 +1,4 @@
-import { NotImplemented } from "@/contracts/stub";
+import { matchesHandlers } from "../../default";
 
-export function GET(): never {
-  throw new NotImplemented("B3 ownerHq");
-}
-
-export function PATCH(): never {
-  throw new NotImplemented("B3 editThreshold");
-}
+export const GET = matchesHandlers.ownerHq;
+export const PATCH = matchesHandlers.editThreshold;

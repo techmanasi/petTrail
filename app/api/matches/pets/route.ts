@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { matchesHandlers } from "../default";
 
-export function GET(): never {
-  throw new NotImplemented("B3 listPets");
-}
+export const GET = matchesHandlers.listPets;

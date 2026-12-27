@@ -1,0 +1,488 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { NextResponse } from "next/server";
+import type { Pool, PoolClient } from "pg";
+import type { z } from "zod";
+import type { RunAgent } from "@/contracts/agent";
+import type { CreditReport } from "@/contracts/balance";
+import type { Extract } from "@/contracts/extract";
+import { api } from "@/contracts/http";
+import type { MatchPhoto, MatchText } from "@/contracts/match";
+import { creditReport } from "@/app/api/relay";
+import { dispatch } from "@/lib/pipeline";
+import { extract } from "@/lib/extract";
+import { matchPhoto } from "@/lib/match/photo";
+import { matchText } from "@/lib/match/text";
+import { currentOwner, getOrCreateGuest, signIn, signOut, signUp } from "@/lib/auth";
+import { getEmbedding, photoPath, removePhoto, removePhotos, sanitizePhoto } from "./photos";
+import {
+  bodyJson, bodyMultipart, expireCookie, getDefaultPool, hashAnswer, hashToken, HttpError, iso, json, Params,
+  petFromRow, PET_RETENTION_MS, photoMultipart, reporter, requireOwner, retentionDate, run, setSessionCookie, type AuthDependencies,
+  type Reporter,
+} from "./shared";
+
+type ConsentInput = z.infer<typeof api.createPet.request>["body"]["consents"];
+export type IntakeDependencies = {
+  getPool: () => Promise<Pool>;
+  auth: AuthDependencies;
+  extract: Extract;
+  matchPhoto: MatchPhoto;
+  matchText: MatchText;
+  dispatch: RunAgent;
+  creditReport: CreditReport;
+  fetch: typeof fetch;
+  now: () => Date;
+};
+
+const defaults: IntakeDependencies = {
+  getPool: getDefaultPool,
+  auth: { currentOwner, getOrCreateGuest, signUp, signIn, signOut },
+  extract, matchPhoto, matchText, dispatch, creditReport, fetch,
+  now: () => new Date(),
+};
+
+const petColumns = `id, owner_id, name, species, outdoor_access, description, attributes, last_seen_at, lat, lon,
+  general_area, status, false_alert_rate, retention_until`;
+
+async function insertConsents(transaction: PoolClient, identity: Reporter, grants: ConsentInput, retentionUntil: Date) {
+  for (const grant of grants) {
+    await transaction.query(
+      `INSERT INTO consents (owner_id, guest_id, purpose, recipients, countries, notice_version, method, retention_until)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [identity.kind === "owner" ? identity.id : null, identity.kind === "guest" ? identity.id : null,
+        grant.purpose, grant.recipients, grant.countries, grant.noticeVersion, grant.method, retentionUntil],
+    );
+  }
+}
+
+async function sameReporter(transaction: Pool | PoolClient, identity: Reporter, sightingId: string) {
+  const result = await transaction.query(
+    `SELECT s.owner_id, s.guest_id, g.owner_id AS upgraded_owner_id
+     FROM sightings s LEFT JOIN guests g ON g.id = s.guest_id WHERE s.id = $1`, [sightingId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return identity.kind === "owner"
+    ? row.owner_id === identity.id || row.upgraded_owner_id === identity.id
+    : row.guest_id === identity.id;
+}
+
+async function assertPetOwner(pool: Pool, petId: string, ownerId: string) {
+  const result = await pool.query("SELECT owner_id FROM pets WHERE id = $1", [petId]);
+  if (!result.rowCount) throw new HttpError(404, "not_found", "Pet not found.");
+  if (result.rows[0].owner_id !== ownerId) throw new HttpError(403, "forbidden", "You do not own this pet.");
+}
+
+async function hasProcessingConsent(pool: Pool, identity: Reporter) {
+  const result = await pool.query(
+    `SELECT 1 FROM consents c LEFT JOIN guests g ON g.id = c.guest_id
+     WHERE c.purpose = 'model_processing' AND c.withdrawn_at IS NULL AND
+       (c.owner_id = $1 OR c.guest_id = $1 OR g.owner_id = $1) LIMIT 1`, [identity.id],
+  );
+  return Boolean(result.rowCount);
+}
+
+async function updateAttributes(pool: Pool, parent: "pet" | "sighting", id: string, attributes: unknown) {
+  await pool.query(`UPDATE ${parent === "pet" ? "pets" : "sightings"} SET attributes = $2 WHERE id = $1`, [id, JSON.stringify(attributes)]);
+}
+
+export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies, "auth">> & { auth?: Partial<AuthDependencies> } = {}) {
+  const deps: IntakeDependencies = { ...defaults, ...overrides, auth: { ...defaults.auth, ...overrides.auth } };
+
+  const signUpHandler = async (request: Request) => run(async () => {
+    const input = api.signUp.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    const result = await deps.auth.signUp(request, input.body);
+    return setSessionCookie(json(api.signUp.response.parse(result.owner), 201), result.cookie);
+  });
+
+  const signInHandler = async (request: Request) => run(async () => {
+    const input = api.signIn.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    const result = await deps.auth.signIn(request, input.body);
+    return setSessionCookie(json(api.signIn.response.parse(result.owner)), result.cookie);
+  });
+
+  const signOutHandler = async (request: Request) => run(async () => {
+    api.signOut.request.parse({ params: {}, query: {}, body: undefined });
+    await requireOwner(request, deps.auth);
+    await deps.auth.signOut(request);
+    return expireCookie(json({ ok: true }), "pettrail_session");
+  });
+
+  const currentOwnerHandler = async (request: Request) => run(async () => {
+    api.currentOwner.request.parse({ params: {}, query: {}, body: undefined });
+    const owner = await deps.auth.currentOwner(request);
+    return json(api.currentOwner.response.parse(owner));
+  });
+
+  const deleteAccount = async (request: Request) => run(async () => {
+    api.deleteAccount.request.parse({ params: {}, query: {}, body: undefined });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    const transaction = await pool.connect();
+    let paths: string[];
+    try {
+      await transaction.query("BEGIN");
+      paths = (await transaction.query(
+        `SELECT p.id FROM photos p
+         LEFT JOIN pets pet ON pet.id = p.pet_id
+         LEFT JOIN sightings s ON s.id = p.sighting_id
+         LEFT JOIN guests g ON g.id = s.guest_id
+         WHERE pet.owner_id = $1 OR s.owner_id = $1 OR g.owner_id = $1`, [owner.id],
+      )).rows.map(row => photoPath(row.id));
+      await transaction.query("DELETE FROM owners WHERE id = $1", [owner.id]);
+      await transaction.query("COMMIT");
+    } catch (error) {
+      await transaction.query("ROLLBACK");
+      throw error;
+    } finally {
+      transaction.release();
+    }
+    await removePhotos(paths);
+    const response = json({ ok: true });
+    expireCookie(response, "pettrail_session");
+    return expireCookie(response, "pettrail_guest");
+  });
+
+  const createPet = async (request: Request) => run(async () => {
+    const input = api.createPet.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    const retentionUntil = retentionDate(deps.now(), PET_RETENTION_MS);
+    const transaction = await pool.connect();
+    let pet;
+    try {
+      await transaction.query("BEGIN");
+      const result = await transaction.query(
+        `INSERT INTO pets (owner_id, name, species, outdoor_access, description, last_seen_at, lat, lon, general_area,
+           ownership_question, ownership_answer_hash, retention_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${petColumns}`,
+        [owner.id, input.body.name, input.body.species, input.body.outdoorAccess, input.body.description,
+          input.body.lastSeenAt, input.body.lastSeen.lat, input.body.lastSeen.lon, input.body.generalArea,
+          input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil],
+      );
+      await insertConsents(transaction, { kind: "owner", id: owner.id, cookie: null }, input.body.consents, retentionUntil);
+      await transaction.query("COMMIT");
+      pet = petFromRow(result.rows[0]);
+    } catch (error) {
+      await transaction.query("ROLLBACK");
+      throw error;
+    } finally {
+      transaction.release();
+    }
+    if (input.body.consents.some(grant => grant.purpose === "model_processing")) {
+      try {
+        const result = await deps.extract({ text: input.body.description });
+        await updateAttributes(pool, "pet", pet.id, result.attributes);
+        pet = { ...pet, attributes: result.attributes };
+      } catch {
+        // Extraction can be retried by the agent; a completed report remains valid without it.
+      }
+    }
+    const prior = await pool.query("SELECT id FROM sightings WHERE status IN ('unlisted', 'pending') ORDER BY created_at, id");
+    for (const sighting of prior.rows) {
+      try {
+        await deps.matchText({ sightingId: sighting.id, petId: pet.id });
+      } catch {
+        // New pets remain usable when an earlier sighting cannot be rechecked.
+      }
+    }
+    return json(api.createPet.response.parse(pet), 201);
+  });
+
+  const deletePet = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
+    const input = api.deletePet.request.parse({ params: await context.params, query: {}, body: undefined });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    await assertPetOwner(pool, input.params.petId, owner.id);
+    const paths = (await pool.query("SELECT id FROM photos WHERE pet_id = $1", [input.params.petId])).rows.map(row => photoPath(row.id));
+    await pool.query("DELETE FROM pets WHERE id = $1 AND owner_id = $2", [input.params.petId, owner.id]);
+    await removePhotos(paths);
+    return json({ ok: true });
+  });
+
+  const addPetPhoto = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
+    const input = api.addPetPhoto.request.parse({ params: await context.params, query: {}, body: await photoMultipart(request) });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    await assertPetOwner(pool, input.params.petId, owner.id);
+    const identity: Reporter = { kind: "owner", id: owner.id, cookie: null };
+    const processingConsent = await hasProcessingConsent(pool, identity);
+    const photo = await sanitizePhoto(input.body.file, randomUUID());
+    const embedding = processingConsent ? await getEmbedding(photo, input.body.metadata.crop, deps.fetch) : null;
+    const retentionUntil = (await pool.query("SELECT retention_until FROM pets WHERE id = $1", [input.params.petId])).rows[0].retention_until;
+    try {
+      await pool.query(
+        `INSERT INTO photos (id, pet_id, storage_key, crop, embedding, model, retention_until)
+         VALUES ($1, $2, $3, $4, $5::vector, $6, $7)`,
+        [photo.id, input.params.petId, photo.storageKey, input.body.metadata.crop ? JSON.stringify(input.body.metadata.crop) : null,
+          embedding ? `[${embedding.embedding.join(",")}]` : null, embedding?.model ?? null, retentionUntil],
+      );
+    } catch (error) {
+      await removePhoto(photo.path);
+      throw error;
+    }
+    if (processingConsent) {
+      try {
+        const result = await deps.extract({ photoId: photo.id });
+        await updateAttributes(pool, "pet", input.params.petId, result.attributes);
+      } catch {
+        // The uploaded photo is still useful when extraction is unavailable.
+      }
+    }
+    const prior = await pool.query(
+      `SELECT s.id, EXISTS (SELECT 1 FROM photos sp WHERE sp.sighting_id = s.id AND sp.embedding IS NOT NULL) AS has_embedding
+       FROM sightings s WHERE s.status IN ('unlisted', 'pending') ORDER BY s.created_at, s.id`,
+    );
+    for (const sighting of prior.rows) {
+      try {
+        if (embedding && sighting.has_embedding) await deps.matchPhoto({ sightingId: sighting.id, petId: input.params.petId });
+        else await deps.matchText({ sightingId: sighting.id, petId: input.params.petId });
+      } catch {
+        // Matching is asynchronous from the reporter's perspective and must not undo the upload.
+      }
+    }
+    return json(api.addPetPhoto.response.parse({ id: photo.id }), 201);
+  });
+
+  const reportSighting = async (request: Request) => run(async () => {
+    const input = api.reportSighting.request.parse({ params: {}, query: {}, body: await bodyMultipart(request) });
+    const metadata = input.body.metadata;
+    const photo = input.body.file ? await sanitizePhoto(input.body.file, randomUUID()) : null;
+    const processingConsent = metadata.consents.some(grant => grant.purpose === "model_processing");
+    const embedding = photo && processingConsent ? await getEmbedding(photo, metadata.crop, deps.fetch) : null;
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const retentionUntil = retentionDate(deps.now());
+    const token = randomBytes(32).toString("base64url");
+    const transaction = await pool.connect();
+    let created = false;
+    let committed = false;
+    let threadId: string | null = null;
+    let balance: z.infer<typeof api.reportSighting.response>["balance"] = null;
+    try {
+      await transaction.query("BEGIN");
+      let recipientId: string | null = null;
+      if (metadata.reportedPetId) {
+        const pet = await transaction.query("SELECT owner_id FROM pets WHERE id = $1 AND status = 'lost' FOR SHARE", [metadata.reportedPetId]);
+        if (!pet.rowCount) throw new HttpError(404, "not_found", "Lost pet not found.");
+        recipientId = pet.rows[0].owner_id;
+      }
+      const inserted = await transaction.query(
+        `INSERT INTO sightings (id, guest_id, owner_id, reported_pet_id, description, lat, lon, general_area, seen_at, retention_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (id) DO NOTHING RETURNING id`,
+        [metadata.reportId, identity.kind === "guest" ? identity.id : null, identity.kind === "owner" ? identity.id : null,
+          metadata.reportedPetId ?? null, metadata.description, metadata.location.lat, metadata.location.lon,
+          metadata.generalArea, metadata.seenAt, retentionUntil],
+      );
+      created = inserted.rowCount === 1;
+      if (created) {
+        await insertConsents(transaction, identity, metadata.consents, retentionUntil);
+        if (photo) {
+          await transaction.query(
+            `INSERT INTO photos (id, sighting_id, storage_key, crop, embedding, model, retention_until)
+             VALUES ($1, $2, $3, $4, $5::vector, $6, $7)`,
+            [photo.id, metadata.reportId, photo.storageKey, metadata.crop ? JSON.stringify(metadata.crop) : null,
+              embedding ? `[${embedding.embedding.join(",")}]` : null, embedding?.model ?? null, retentionUntil],
+          );
+        }
+        if (recipientId) {
+          const thread = await transaction.query(
+            `INSERT INTO relay_threads (private_token_hash, recipient_id, guest_id, reporter_id, sighting_id, retention_until)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [hashToken(token), recipientId, identity.kind === "guest" ? identity.id : null,
+              identity.kind === "owner" ? identity.id : null, metadata.reportId, retentionUntil],
+          );
+          threadId = thread.rows[0].id;
+        }
+        if (identity.kind === "guest") balance = await deps.creditReport({ guestId: identity.id, reportId: metadata.reportId }, transaction);
+      } else {
+        if (!await sameReporter(transaction, identity, metadata.reportId)) {
+          throw new HttpError(409, "report_conflict", "This report ID is already in use.");
+        }
+        const existing = await transaction.query("SELECT id FROM relay_threads WHERE sighting_id = $1", [metadata.reportId]);
+        threadId = existing.rows[0]?.id ?? null;
+        if (identity.kind === "guest") {
+          const current = await transaction.query(
+            'SELECT remaining, reports_credited AS "reportsCredited" FROM message_balances WHERE guest_id = $1', [identity.id],
+          );
+          balance = current.rows[0] ?? null;
+        }
+      }
+      await transaction.query("COMMIT");
+      committed = true;
+    } catch (error) {
+      await transaction.query("ROLLBACK");
+      throw error;
+    } finally {
+      transaction.release();
+      if (photo && (!created || !committed)) await removePhoto(photo.path);
+    }
+    if (created) {
+      if (processingConsent) {
+        try {
+          const result = await deps.extract({ text: metadata.description.trim() || undefined, photoId: photo?.id });
+          await updateAttributes(pool, "sighting", metadata.reportId, result.attributes);
+        } catch {
+          // A sighting remains accepted when its optional extraction cannot run.
+        }
+      }
+      try {
+        let hasPetEmbedding = true;
+        if (metadata.reportedPetId && embedding) {
+          const result = await pool.query("SELECT 1 FROM photos WHERE pet_id = $1 AND embedding IS NOT NULL LIMIT 1", [metadata.reportedPetId]);
+          hasPetEmbedding = Boolean(result.rowCount);
+        }
+        if (embedding && hasPetEmbedding) await deps.matchPhoto({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
+        else await deps.matchText({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
+      } catch {
+        // Matching failures never make an otherwise committed intake fail.
+      }
+      if (processingConsent) {
+        try {
+          await deps.dispatch({ kind: "sighting", sightingId: metadata.reportId });
+        } catch {
+          // Agent dispatch is retriable and deliberately non-fatal to intake.
+        }
+      }
+    }
+    const response = api.reportSighting.response.parse({
+      sightingId: metadata.reportId, threadId,
+      privateLink: created && identity.kind === "guest" && threadId ? `/api/relay/access?token=${encodeURIComponent(token)}` : null,
+      balance,
+    });
+    return setSessionCookie(json(response, created ? 201 : 200), identity.cookie);
+  });
+
+  const deleteSighting = async (request: Request, context: Params<{ sightingId: string }>) => run(async () => {
+    const input = api.deleteSighting.request.parse({ params: await context.params, query: {}, body: undefined });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const existing = await sameReporter(pool, identity, input.params.sightingId);
+    if (existing === null) throw new HttpError(404, "not_found", "Sighting not found.");
+    if (!existing) throw new HttpError(403, "forbidden", "You did not report this sighting.");
+    const paths = (await pool.query("SELECT id FROM photos WHERE sighting_id = $1", [input.params.sightingId])).rows.map(row => photoPath(row.id));
+    await pool.query("DELETE FROM sightings WHERE id = $1", [input.params.sightingId]);
+    await removePhotos(paths);
+    return setSessionCookie(json({ ok: true }), identity.cookie);
+  });
+
+  const deletePhoto = async (request: Request, context: Params<{ photoId: string }>) => run(async () => {
+    const input = api.deletePhoto.request.parse({ params: await context.params, query: {}, body: undefined });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const existing = await pool.query(
+      `SELECT p.id, pet.owner_id AS pet_owner_id, s.owner_id, s.guest_id, g.owner_id AS upgraded_owner_id
+       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id LEFT JOIN sightings s ON s.id = p.sighting_id
+       LEFT JOIN guests g ON g.id = s.guest_id WHERE p.id = $1`, [input.params.photoId],
+    );
+    const row = existing.rows[0];
+    if (!row) throw new HttpError(404, "not_found", "Photo not found.");
+    const allowed = identity.kind === "owner"
+      ? row.pet_owner_id === identity.id || row.owner_id === identity.id || row.upgraded_owner_id === identity.id
+      : row.guest_id === identity.id;
+    if (!allowed) throw new HttpError(403, "forbidden", "You did not upload this photo.");
+    await pool.query("DELETE FROM photos WHERE id = $1", [input.params.photoId]);
+    await removePhoto(photoPath(input.params.photoId));
+    return setSessionCookie(json({ ok: true }), identity.cookie);
+  });
+
+  const readPhoto = async (request: Request, context: Params<{ photoId: string }>) => run(async () => {
+    const input = api.readPhoto.request.parse({ params: await context.params, query: {}, body: undefined });
+    const pool = await deps.getPool();
+    const existing = await pool.query(
+      `SELECT p.id, pet.owner_id AS pet_owner_id, pet.status AS pet_status
+       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id WHERE p.id = $1`, [input.params.photoId],
+    );
+    const row = existing.rows[0];
+    if (!row) throw new HttpError(404, "not_found", "Photo not found.");
+    let identity: Reporter | null = null;
+    if (!(row.pet_owner_id && row.pet_status === "lost")) {
+      identity = await reporter(request, deps.auth);
+      const access = await pool.query(
+        `SELECT 1 FROM photos p
+         LEFT JOIN pets pet ON pet.id = p.pet_id
+         LEFT JOIN sightings s ON s.id = p.sighting_id
+         LEFT JOIN guests g ON g.id = s.guest_id
+         WHERE p.id = $1 AND (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2 OR EXISTS (
+           SELECT 1 FROM match_candidates mc JOIN pets possible ON possible.id = mc.pet_id
+           WHERE mc.sighting_id = p.sighting_id AND possible.owner_id = $2))`, [input.params.photoId, identity.id],
+      );
+      if (!access.rowCount) throw new HttpError(403, "forbidden", "You cannot view this photo.");
+    }
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(photoPath(input.params.photoId));
+    } catch {
+      throw new HttpError(404, "not_found", "Photo file not found.");
+    }
+    const response = new NextResponse(new Uint8Array(bytes), { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store" } });
+    return setSessionCookie(response, identity?.cookie ?? null);
+  });
+
+  const extractHandler = async (request: Request) => run(async () => {
+    const input = api.extract.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    if (!await hasProcessingConsent(pool, identity)) throw new HttpError(403, "consent_required", "Consent for model processing is required.");
+    if (input.body.photoId) {
+      const access = await pool.query(
+        `SELECT 1 FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id
+         LEFT JOIN sightings s ON s.id = p.sighting_id LEFT JOIN guests g ON g.id = s.guest_id
+         WHERE p.id = $1 AND (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2)`,
+        [input.body.photoId, identity.id],
+      );
+      if (!access.rowCount) throw new HttpError(403, "forbidden", "You did not upload this photo.");
+    }
+    const result = await deps.extract(input.body);
+    return setSessionCookie(json(api.extract.response.parse(result)), identity.cookie);
+  });
+
+  const listConsents = async (request: Request) => run(async () => {
+    api.listConsents.request.parse({ params: {}, query: {}, body: undefined });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const result = await pool.query(
+      `SELECT c.id, c.purpose, c.withdrawn_at AS "withdrawnAt" FROM consents c
+       LEFT JOIN guests g ON g.id = c.guest_id
+       WHERE c.owner_id = $1 OR c.guest_id = $1 OR g.owner_id = $1 ORDER BY c.granted_at, c.id`, [identity.id],
+    );
+    const grants = result.rows.map(row => ({ ...row, withdrawnAt: row.withdrawnAt ? iso(row.withdrawnAt) : null }));
+    return setSessionCookie(json(api.listConsents.response.parse(grants)), identity.cookie);
+  });
+
+  const giveConsent = async (request: Request) => run(async () => {
+    const input = api.giveConsent.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const result = await pool.query(
+      `INSERT INTO consents (owner_id, guest_id, purpose, recipients, countries, notice_version, method, retention_until)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [identity.kind === "owner" ? identity.id : null, identity.kind === "guest" ? identity.id : null,
+        input.body.purpose, input.body.recipients, input.body.countries, input.body.noticeVersion, input.body.method, retentionDate(deps.now(), PET_RETENTION_MS)],
+    );
+    return setSessionCookie(json({ id: result.rows[0].id }, 201), identity.cookie);
+  });
+
+  const withdrawConsent = async (request: Request, context: Params<{ id: string }>) => run(async () => {
+    const input = api.withdrawConsent.request.parse({ params: await context.params, query: {}, body: undefined });
+    const identity = await reporter(request, deps.auth);
+    const pool = await deps.getPool();
+    const existing = await pool.query(
+      `SELECT c.id, c.owner_id, c.guest_id, g.owner_id AS upgraded_owner_id FROM consents c
+       LEFT JOIN guests g ON g.id = c.guest_id WHERE c.id = $1`, [input.params.id],
+    );
+    const row = existing.rows[0];
+    if (!row) throw new HttpError(404, "not_found", "Consent not found.");
+    const allowed = row.owner_id === identity.id || row.guest_id === identity.id || row.upgraded_owner_id === identity.id;
+    if (!allowed) throw new HttpError(403, "forbidden", "This consent belongs to another reporter.");
+    await pool.query("UPDATE consents SET withdrawn_at = COALESCE(withdrawn_at, now()) WHERE id = $1", [input.params.id]);
+    return setSessionCookie(json({ ok: true }), identity.cookie);
+  });
+
+  return {
+    signUp: signUpHandler, signIn: signInHandler, signOut: signOutHandler, currentOwner: currentOwnerHandler,
+    deleteAccount, createPet, deletePet, addPetPhoto, reportSighting, deleteSighting, deletePhoto, readPhoto,
+    extract: extractHandler, listConsents, giveConsent, withdrawConsent,
+  };
+}

@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { matchesHandlers } from "../../../default";
 
-export function POST(): never {
-  throw new NotImplemented("B3 markFound");
-}
+export const POST = matchesHandlers.markFound;

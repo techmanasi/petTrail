@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { intakeHandlers } from "../default";
 
-export function POST(): never {
-  throw new NotImplemented("B2 reportSighting");
-}
+export const POST = intakeHandlers.reportSighting;
