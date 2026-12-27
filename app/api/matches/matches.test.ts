@@ -55,6 +55,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
   const ownerRequest = (path = "http://test", method = "GET", body?: unknown) => new Request(path, {
     method, headers: { "x-test-owner": ownerId, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  async function grantProcessingConsent(withdrawn = false) {
+    await pool.query(
+      `INSERT INTO consents (owner_id, purpose, recipients, countries, notice_version, method, withdrawn_at, retention_until)
+       VALUES ($1, 'model_processing', ARRAY['test'], ARRAY['AE'], 'test-1', 'checkbox', $2, now() + interval '1 day')`,
+      [ownerId, withdrawn ? new Date() : null],
+    );
+  }
 
   it("rounds pending points, refuses a wrong answer and moves only the derived zone on confirmation", async () => {
     const apiHandlers = handlers();
@@ -67,6 +74,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const wrong = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "wrong" }), context());
     expect(wrong.status).toBe(403);
     expect(dispatch).not.toHaveBeenCalled();
+    await grantProcessingConsent();
     const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
     expect(confirmed.status).toBe(200);
     expect((await confirmed.json()).sighting.location).toEqual(exact);
@@ -106,5 +114,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const patch = new Request("http://test", { method: "PATCH", headers: { "x-test-owner": secondOwnerId, "content-type": "application/json" }, body: JSON.stringify({ falseAlertRate: 0.2 }) });
     expect((await apiHandlers.editThreshold(patch, { params: Promise.resolve({ petId }) })).status).toBe(403);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("confirms and retains the sighting without dispatch when processing consent was never granted", async () => {
+    const apiHandlers = handlers();
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect((await confirmed.json()).sighting).toMatchObject({ decision: "confirmed", location: exact });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect((await pool.query("SELECT status FROM sightings WHERE id = $1", [sightingId])).rows[0].status).toBe("confirmed");
+    expect((await pool.query("SELECT decision FROM match_candidates WHERE id = $1", [candidateId])).rows[0].decision).toBe("confirmed");
+  });
+
+  it("does not dispatch a confirmation after processing consent is withdrawn", async () => {
+    await grantProcessingConsent(true);
+    const apiHandlers = handlers();
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect((await pool.query("SELECT status FROM sightings WHERE id = $1", [sightingId])).rows[0].status).toBe("confirmed");
   });
 });

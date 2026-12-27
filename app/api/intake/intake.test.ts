@@ -88,12 +88,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
       .jpeg().withMetadata({ orientation: 6 }).toBuffer()], "fixture.jpg", { type: "image/jpeg" });
   }
 
-  function sightingRequest(reportId: string, petId: string, file?: File) {
+  function sightingRequest(reportId: string, petId: string, file?: File,
+    options: { processingConsent?: boolean; guestId?: string; ip?: string } = {}) {
     const form = new FormData();
+    const consents = [grant("sighting_report"), ...(options.processingConsent === false ? [] : [grant("model_processing")])];
     form.set("metadata", JSON.stringify({ reportId, reportedPetId: petId, seenAt: new Date().toISOString(), location: point,
-      generalArea: "Test district", description: file ? "Photo fixture" : "Text-only fixture", consents: [grant("sighting_report"), grant("model_processing")] }));
+      generalArea: "Test district", description: file ? "Photo fixture" : "Text-only fixture", consents }));
     if (file) form.set("file", file);
-    return new Request("http://test/api/intake/sightings", { method: "POST", headers: { "x-test-guest": guestId }, body: form });
+    return new Request("http://test/api/intake/sightings", {
+      method: "POST",
+      headers: {
+        "x-test-guest": options.guestId ?? guestId,
+        "x-forwarded-for": options.ip ?? "192.0.2.10",
+      },
+      body: form,
+    });
+  }
+
+  function limitedDependencies(limits: Record<string, string>, overrides: Record<string, unknown> = {}) {
+    const previous = new Map(Object.keys(limits).map(name => [name, process.env[name]]));
+    for (const [name, value] of Object.entries(limits)) process.env[name] = value;
+    try {
+      return dependencies(overrides);
+    } finally {
+      for (const [name, value] of previous) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   }
 
   it("accepts intake when embedding, matching and dispatch fail, strips EXIF and credits retries once", async () => {
@@ -178,5 +200,84 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     const denied = await handlers.deletePet(new Request("http://test/pet", { method: "DELETE", headers: { "x-test-owner": otherOwnerId } }), context);
     expect(denied.status).toBe(403);
     expect((await pool.query("SELECT 1 FROM pets WHERE id = $1", [petId])).rowCount).toBe(1);
+  });
+
+  it("applies the IP limit before guest creation and model or embedding work", async () => {
+    const petId = await createPet();
+    const getGuest = vi.fn(async (request: Request) => ({
+      guest: { id: request.headers.get("x-test-guest")! }, cookie: null,
+    }));
+    const extractMock = vi.fn(async () => ({ attributes: { species: "cat", colours: ["grey"], markings: [], size: "small" }, source: "fallback" }));
+    const fetchMock = vi.fn(async () => { throw new Error("embedding unavailable"); });
+    const handlers = limitedDependencies({ INTAKE_RATE_LIMIT_IP_MAX: "1", INTAKE_RATE_LIMIT_GUEST_MAX: "10" }, {
+      auth: { ...auth, getOrCreateGuest: getGuest }, extract: extractMock, fetch: fetchMock,
+    });
+    const first = await handlers.reportSighting(sightingRequest(randomUUID(), petId, await jpeg()));
+    expect(first.status).toBe(201);
+    const blocked = await handlers.reportSighting(sightingRequest(randomUUID(), petId, await jpeg(), {
+      guestId: randomUUID(), ip: "192.0.2.10",
+    }));
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toMatchObject({ code: "rate_limited" });
+    expect(getGuest).toHaveBeenCalledOnce();
+    expect(extractMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("applies the guest limit across IP addresses before model or embedding work", async () => {
+    const petId = await createPet();
+    const extractMock = vi.fn(async () => ({ attributes: { species: "cat", colours: ["grey"], markings: [], size: "small" }, source: "fallback" }));
+    const fetchMock = vi.fn(async () => { throw new Error("embedding unavailable"); });
+    const handlers = limitedDependencies({ INTAKE_RATE_LIMIT_IP_MAX: "10", INTAKE_RATE_LIMIT_GUEST_MAX: "1" }, {
+      extract: extractMock, fetch: fetchMock,
+    });
+    expect((await handlers.reportSighting(sightingRequest(randomUUID(), petId, await jpeg(), { ip: "192.0.2.20" }))).status).toBe(201);
+    const blocked = await handlers.reportSighting(sightingRequest(randomUUID(), petId, await jpeg(), { ip: "192.0.2.21" }));
+    expect(blocked.status).toBe(429);
+    expect(extractMock).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("rate-limits extraction without making another model call", async () => {
+    await createPet();
+    const extractMock = vi.fn(async () => ({ attributes: { species: "cat", colours: ["grey"], markings: [], size: "small" }, source: "fallback" }));
+    const handlers = limitedDependencies({ INTAKE_RATE_LIMIT_IP_MAX: "1", INTAKE_RATE_LIMIT_GUEST_MAX: "10" }, { extract: extractMock });
+    const extractionRequest = () => new Request("http://test/api/intake/extract", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-owner": ownerId, "x-forwarded-for": "192.0.2.30" },
+      body: JSON.stringify({ text: "Fixture text" }),
+    });
+    expect((await handlers.extract(extractionRequest())).status).toBe(200);
+    expect((await handlers.extract(extractionRequest())).status).toBe(429);
+    expect(extractMock).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a no-consent sighting visible to text matching without extraction or dispatch", async () => {
+    const petId = await createPet();
+    const extractMock = vi.fn();
+    const dispatchMock = vi.fn();
+    const matchTextMock = vi.fn(async () => []);
+    const handlers = dependencies({ extract: extractMock, dispatch: dispatchMock, matchText: matchTextMock });
+    const reportId = randomUUID();
+    const response = await handlers.reportSighting(sightingRequest(reportId, petId, undefined, { processingConsent: false }));
+    expect(response.status).toBe(201);
+    expect((await pool.query("SELECT 1 FROM sightings WHERE id = $1", [reportId])).rowCount).toBe(1);
+    expect(matchTextMock).toHaveBeenCalledWith({ sightingId: reportId, petId });
+    expect(extractMock).not.toHaveBeenCalled();
+    expect(dispatchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not serve a photo after its retention deadline", async () => {
+    const handlers = dependencies();
+    const petId = await createPet(handlers);
+    const reportId = randomUUID();
+    expect((await handlers.reportSighting(sightingRequest(reportId, petId, await jpeg()))).status).toBe(201);
+    const photoId = (await pool.query("SELECT id FROM photos WHERE sighting_id = $1", [reportId])).rows[0].id;
+    const context = { params: Promise.resolve({ photoId }) };
+    const allowed = await handlers.readPhoto(new Request("http://test/photo", { headers: { "x-test-guest": guestId } }), context);
+    expect(allowed.status).toBe(200);
+    await pool.query("UPDATE photos SET retention_until = now() - interval '1 second' WHERE id = $1", [photoId]);
+    const expired = await handlers.readPhoto(new Request("http://test/photo", { headers: { "x-test-guest": guestId } }), context);
+    expect(expired.status).toBe(404);
   });
 });

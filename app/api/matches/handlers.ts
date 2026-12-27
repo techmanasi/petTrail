@@ -8,7 +8,7 @@ import { searchRadius } from "@/lib/zone";
 import { dispatch } from "@/lib/pipeline";
 import { currentOwner } from "@/lib/auth";
 import {
-  bodyJson, getDefaultPool, HttpError, iso, json, Params, petFromRow, requireOwner, rounded, run, verifyAnswer,
+  bodyJson, getDefaultPool, hasProcessingConsent, HttpError, iso, json, Params, petFromRow, requireOwner, rounded, run, verifyAnswer,
   type AuthDependencies,
 } from "../intake/shared";
 
@@ -182,6 +182,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const transaction = await pool.connect();
     let row: Record<string, unknown>;
     let changed = false;
+    let processingConsent = false;
     try {
       await transaction.query("BEGIN");
       row = await loadReview(transaction, input.params.candidateId, true);
@@ -190,6 +191,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
         throw new HttpError(403, "ownership_check_failed", "The ownership answer is not correct.");
       }
       if (row.decision !== "pending") throw new HttpError(409, "decision_conflict", "This possible match has already been decided.");
+      processingConsent = await hasProcessingConsent(transaction, { kind: "owner", id: owner.id, cookie: null });
       const other = await transaction.query(
         "SELECT 1 FROM match_candidates WHERE sighting_id = $1 AND decision = 'confirmed' AND id <> $2", [row.sighting_id, input.params.candidateId],
       );
@@ -205,7 +207,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     } finally {
       transaction.release();
     }
-    if (changed) {
+    if (changed && processingConsent) {
       try {
         await deps.dispatch({ kind: "confirmation", sightingId: String(row.sighting_id), petId: String(row.pet_id), candidateId: input.params.candidateId });
       } catch {

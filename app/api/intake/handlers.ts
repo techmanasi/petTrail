@@ -16,10 +16,11 @@ import { matchText } from "@/lib/match/text";
 import { currentOwner, getOrCreateGuest, signIn, signOut, signUp } from "@/lib/auth";
 import { getEmbedding, photoPath, removePhoto, removePhotos, sanitizePhoto } from "./photos";
 import {
-  bodyJson, bodyMultipart, expireCookie, getDefaultPool, hashAnswer, hashToken, HttpError, iso, json, Params,
+  bodyJson, bodyMultipart, expireCookie, getDefaultPool, hasProcessingConsent, hashAnswer, hashToken, HttpError, iso, json, Params,
   petFromRow, PET_RETENTION_MS, photoMultipart, reporter, requireOwner, retentionDate, run, setSessionCookie, type AuthDependencies,
   type Reporter,
 } from "./shared";
+import { createIntakeRateLimiter } from "./rate-limit";
 
 type ConsentInput = z.infer<typeof api.createPet.request>["body"]["consents"];
 export type IntakeDependencies = {
@@ -73,21 +74,13 @@ async function assertPetOwner(pool: Pool, petId: string, ownerId: string) {
   if (result.rows[0].owner_id !== ownerId) throw new HttpError(403, "forbidden", "You do not own this pet.");
 }
 
-async function hasProcessingConsent(pool: Pool, identity: Reporter) {
-  const result = await pool.query(
-    `SELECT 1 FROM consents c LEFT JOIN guests g ON g.id = c.guest_id
-     WHERE c.purpose = 'model_processing' AND c.withdrawn_at IS NULL AND
-       (c.owner_id = $1 OR c.guest_id = $1 OR g.owner_id = $1) LIMIT 1`, [identity.id],
-  );
-  return Boolean(result.rowCount);
-}
-
 async function updateAttributes(pool: Pool, parent: "pet" | "sighting", id: string, attributes: unknown) {
   await pool.query(`UPDATE ${parent === "pet" ? "pets" : "sightings"} SET attributes = $2 WHERE id = $1`, [id, JSON.stringify(attributes)]);
 }
 
 export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies, "auth">> & { auth?: Partial<AuthDependencies> } = {}) {
   const deps: IntakeDependencies = { ...defaults, ...overrides, auth: { ...defaults.auth, ...overrides.auth } };
+  const rateLimit = createIntakeRateLimiter();
 
   const signUpHandler = async (request: Request) => run(async () => {
     const input = api.signUp.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
@@ -245,12 +238,14 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
   });
 
   const reportSighting = async (request: Request) => run(async () => {
+    rateLimit.checkIp(request);
     const input = api.reportSighting.request.parse({ params: {}, query: {}, body: await bodyMultipart(request) });
+    const identity = await reporter(request, deps.auth);
+    if (identity.kind === "guest") rateLimit.checkGuest(identity.id);
     const metadata = input.body.metadata;
     const photo = input.body.file ? await sanitizePhoto(input.body.file, randomUUID()) : null;
     const processingConsent = metadata.consents.some(grant => grant.purpose === "model_processing");
     const embedding = photo && processingConsent ? await getEmbedding(photo, metadata.crop, deps.fetch) : null;
-    const identity = await reporter(request, deps.auth);
     const pool = await deps.getPool();
     const retentionUntil = retentionDate(deps.now());
     const token = randomBytes(32).toString("base64url");
@@ -392,7 +387,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const pool = await deps.getPool();
     const existing = await pool.query(
       `SELECT p.id, pet.owner_id AS pet_owner_id, pet.status AS pet_status
-       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id WHERE p.id = $1`, [input.params.photoId],
+       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id
+       WHERE p.id = $1 AND p.retention_until > now()`, [input.params.photoId],
     );
     const row = existing.rows[0];
     if (!row) throw new HttpError(404, "not_found", "Photo not found.");
@@ -404,7 +400,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
          LEFT JOIN pets pet ON pet.id = p.pet_id
          LEFT JOIN sightings s ON s.id = p.sighting_id
          LEFT JOIN guests g ON g.id = s.guest_id
-         WHERE p.id = $1 AND (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2 OR EXISTS (
+         WHERE p.id = $1 AND p.retention_until > now() AND
+           (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2 OR EXISTS (
            SELECT 1 FROM match_candidates mc JOIN pets possible ON possible.id = mc.pet_id
            WHERE mc.sighting_id = p.sighting_id AND possible.owner_id = $2))`, [input.params.photoId, identity.id],
       );
@@ -421,15 +418,18 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
   });
 
   const extractHandler = async (request: Request) => run(async () => {
+    rateLimit.checkIp(request);
     const input = api.extract.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
     const identity = await reporter(request, deps.auth);
+    if (identity.kind === "guest") rateLimit.checkGuest(identity.id);
     const pool = await deps.getPool();
     if (!await hasProcessingConsent(pool, identity)) throw new HttpError(403, "consent_required", "Consent for model processing is required.");
     if (input.body.photoId) {
       const access = await pool.query(
         `SELECT 1 FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id
          LEFT JOIN sightings s ON s.id = p.sighting_id LEFT JOIN guests g ON g.id = s.guest_id
-         WHERE p.id = $1 AND (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2)`,
+         WHERE p.id = $1 AND p.retention_until > now() AND
+           (pet.owner_id = $2 OR s.owner_id = $2 OR s.guest_id = $2 OR g.owner_id = $2)`,
         [input.body.photoId, identity.id],
       );
       if (!access.rowCount) throw new HttpError(403, "forbidden", "You did not upload this photo.");

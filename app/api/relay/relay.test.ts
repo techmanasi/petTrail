@@ -33,7 +33,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("relay HTTP database integration
     token = randomBytes(32).toString("base64url");
     threadId = (await pool.query(
       `INSERT INTO relay_threads (private_token_hash, recipient_id, guest_id, sighting_id, retention_until)
-       VALUES ($1, $2, $3, $4, now()) RETURNING id`, [hashToken(token), ownerId, guestId, sightingId],
+       VALUES ($1, $2, $3, $4, now() + interval '1 day') RETURNING id`, [hashToken(token), ownerId, guestId, sightingId],
     )).rows[0].id;
     await pool.query("INSERT INTO message_balances (guest_id, remaining, reports_credited, retention_until) VALUES ($1, 3, 1, now())", [guestId]);
   });
@@ -102,5 +102,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("relay HTTP database integration
     expect(await listed.json()).toEqual([]);
     const guestList = await apiHandlers.listThreads(new Request("http://test", { headers: { "x-test-guest": guestId } }));
     expect(await guestList.json()).toEqual([{ threadId, sightingId }]);
+  });
+
+  it("rejects a wrong relay cookie without inserting or debiting", async () => {
+    const apiHandlers = handlers();
+    const cookie = `pettrail_relay=${randomBytes(32).toString("base64url")}`;
+    expect((await apiHandlers.readThread(new Request("http://test", { headers: { cookie } }), context())).status).toBe(403);
+    expect((await apiHandlers.sendMessage(messageRequest(cookie, "Must not insert"), context())).status).toBe(403);
+    expect((await pool.query("SELECT COUNT(*)::int AS count FROM messages WHERE thread_id = $1", [threadId])).rows[0].count).toBe(0);
+    expect((await pool.query("SELECT remaining FROM message_balances WHERE guest_id = $1", [guestId])).rows[0].remaining).toBe(3);
+  });
+
+  it("closes expired threads to private links, members, listings and transactional sends", async () => {
+    await pool.query("UPDATE relay_threads SET retention_until = now() - interval '1 second' WHERE id = $1", [threadId]);
+    const apiHandlers = handlers();
+    const opened = await apiHandlers.openThread(new Request("http://test", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
+    }));
+    expect(opened.status).toBe(403);
+    expect((await apiHandlers.readThread(new Request("http://test", { headers: { "x-test-owner": ownerId } }), context())).status).toBe(404);
+    expect((await apiHandlers.sendMessage(messageRequest(null, "Expired owner reply", ownerId), context())).status).toBe(404);
+    const listed = await apiHandlers.listThreads(new Request("http://test", { headers: { "x-test-guest": guestId } }));
+    expect(await listed.json()).toEqual([]);
+    const sender = createGuestMessageSender(async () => pool);
+    await expect(sender({ guestId, threadId, body: "Expired guest message" })).rejects.toMatchObject({ status: 404, code: "not_found" });
+    expect((await pool.query("SELECT COUNT(*)::int AS count FROM messages WHERE thread_id = $1", [threadId])).rows[0].count).toBe(0);
+    expect((await pool.query("SELECT remaining FROM message_balances WHERE guest_id = $1", [guestId])).rows[0].remaining).toBe(3);
   });
 });
