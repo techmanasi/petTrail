@@ -78,20 +78,35 @@
   overflow-wrap: anywhere;
 }
 
-.pt-flyer-media {
+/* The photo takes whatever height the text and QR code leave, at full width. */
+.pt-flyer > .pt-flyer-media {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 0.24em;
   min-height: 0;
 }
 
-.pt-flyer-photo {
+.pt-flyer-photo.pt-photo-slot {
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
-  max-width: 7.6em;
 }
 
-.pt-flyer-photo .pt-photo-slot-frame {
+.pt-flyer-photo.pt-photo-slot .pt-photo-slot-frame {
+  flex: 1 1 0;
   min-height: 0;
+  aspect-ratio: auto;
+}
+
+/* Absolute, so a tall photo cannot push the QR code off the flyer. */
+.pt-flyer-photo .pt-photo-slot-img {
+  position: absolute;
+  inset: 0;
+}
+
+.pt-flyer-photo .pt-photo-slot-bar {
+  display: none;
 }
 
 .pt-flyer-desc {

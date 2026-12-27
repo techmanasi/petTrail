@@ -15,6 +15,7 @@ import {
   SecondaryButton,
   TextField,
 } from "@/ui";
+import { showFirstError } from "@/app/_components/showFirstError";
 import {
   buildPrivateLinkUrl,
   buildSightingFormData,
@@ -66,6 +67,7 @@ function ConsentCheckbox({
     <div className="pt-stack" style={{ gap: "6px" }}>
       <label
         htmlFor={id}
+        className="pt-consent"
         style={{
           position: "relative",
           display: "flex",
@@ -379,6 +381,7 @@ export function SightingClient() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setSubmitError(null);
 
     const currentValues: SightingFormValues = {
@@ -389,6 +392,7 @@ export function SightingClient() {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setSubmitError("Check the highlighted fields before sending.");
+      showFirstError(form);
       return;
     }
 
@@ -422,8 +426,6 @@ export function SightingClient() {
 
       if (result.threadId) {
         await fetchThread(result.threadId, result.privateLink);
-      } else if (result.balance === null) {
-        await refreshBalance();
       }
     } catch {
       setSubmitError("Network error while sending sighting. You can retry safely.");
@@ -545,7 +547,7 @@ export function SightingClient() {
       sentResult?.privateLink && typeof window !== "undefined"
         ? buildPrivateLinkUrl(sentResult.privateLink, window.location.origin)
         : sentResult?.privateLink ?? null;
-    const atZeroMessages = balance !== null && balance.remaining === 0;
+    const atZeroMessages = Boolean(threadId) && balance !== null && balance.remaining === 0;
     const canSend = balance === null || balance.remaining > 0;
 
     return (
@@ -583,9 +585,11 @@ export function SightingClient() {
           <p style={{ margin: 0, fontWeight: 600 }}>
             {threadId
               ? "Your sighting was sent. You can message the owner below."
-              : "Your sighting was saved. If an owner checks it as a possible match, they can reply through your private link."}
+              : sentResult
+                ? "Your sighting was saved. An owner can check it as a possible match."
+                : "Opening your messages."}
           </p>
-          {balance !== null ? (
+          {!threadId ? null : balance !== null ? (
             <p className="pt-data" style={{ margin: 0, color: "var(--ink)" }}>
               Messages left: <strong>{balance.remaining}</strong>
               {" · "}3 messages with your first report, plus 2 with each later report. Unused messages carry over.

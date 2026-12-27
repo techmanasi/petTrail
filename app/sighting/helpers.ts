@@ -169,6 +169,10 @@ export function buildPrivateLinkUrl(privateLink: string, origin: string): string
   if (privateLink.startsWith("http://") || privateLink.startsWith("https://")) {
     return privateLink;
   }
+  // The access route only accepts POST, so the link a person opens must be the sighting page.
+  if (privateLink.startsWith("/api/relay/access")) {
+    return `${origin}/sighting?token=${encodeURIComponent(extractRelayToken(privateLink))}`;
+  }
   if (privateLink.startsWith("/")) {
     return `${origin}${privateLink}`;
   }

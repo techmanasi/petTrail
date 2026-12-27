@@ -16,7 +16,7 @@ export function Screen({ children, header, action, onSubmit, className }: Screen
       {header ? <header className="pt-screen-header">{header}</header> : null}
       <main className="pt-screen-main">
         {onSubmit ? (
-          <form className="pt-screen-form" onSubmit={onSubmit}>
+          <form className="pt-screen-form" onSubmit={onSubmit} noValidate>
             <div className="pt-screen-body">{children}</div>
             {action ? <div className="pt-screen-action">{action}</div> : null}
           </form>
