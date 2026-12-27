@@ -8,6 +8,8 @@ import type { CreditReport } from "@/contracts/balance";
 import type { Extract } from "@/contracts/extract";
 import { api } from "@/contracts/http";
 import type { MatchPhoto, MatchText } from "@/contracts/match";
+import type { Notify } from "@/contracts/notify";
+import { notify } from "@/lib/notify";
 import { creditReport } from "@/app/api/relay";
 import { dispatch } from "@/lib/pipeline";
 import { extract } from "@/lib/extract";
@@ -30,6 +32,7 @@ export type IntakeDependencies = {
   matchPhoto: MatchPhoto;
   matchText: MatchText;
   dispatch: RunAgent;
+  notify: Notify;
   defer: Defer;
   creditReport: CreditReport;
   fetch: typeof fetch;
@@ -39,7 +42,7 @@ export type IntakeDependencies = {
 const defaults: IntakeDependencies = {
   getPool: getDefaultPool,
   auth: { currentOwner, getOrCreateGuest, signUp, signIn, signOut },
-  extract, matchPhoto, matchText, dispatch, defer: afterResponse, creditReport, fetch,
+  extract, matchPhoto, matchText, dispatch, notify, defer: afterResponse, creditReport, fetch,
   now: () => new Date(),
 };
 
@@ -143,7 +146,7 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const pool = await deps.getPool();
     const retentionUntil = retentionDate(deps.now(), PET_RETENTION_MS);
     const transaction = await pool.connect();
-    let pet;
+    let pet: ReturnType<typeof petFromRow>;
     try {
       await transaction.query("BEGIN");
       const result = await transaction.query(
@@ -163,6 +166,15 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     } finally {
       transaction.release();
     }
+    // Opted-in neighbours hear about a committed report; the report never waits for, or fails with, the alert.
+    const petId: string = pet.id;
+    deps.defer(async () => {
+      try {
+        await deps.notify({ kind: "nearby", petId });
+      } catch (error) {
+        console.error(`Nearby alert failed for pet ${petId}`, error);
+      }
+    });
     if (input.body.consents.some(grant => grant.purpose === "model_processing")) {
       try {
         const result = await deps.extract({ text: input.body.description });
@@ -203,7 +215,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const processingConsent = await hasProcessingConsent(pool, identity);
     const photo = await sanitizePhoto(input.body.file, randomUUID());
     const embedding = processingConsent ? await getEmbedding(photo, input.body.metadata.crop, deps.fetch) : null;
-    const retentionUntil = (await pool.query("SELECT retention_until FROM pets WHERE id = $1", [input.params.petId])).rows[0].retention_until;
+    const { retention_until: retentionUntil, description } =
+      (await pool.query("SELECT retention_until, description FROM pets WHERE id = $1", [input.params.petId])).rows[0];
     try {
       await pool.query(
         `INSERT INTO photos (id, pet_id, storage_key, crop, embedding, model, retention_until)
@@ -217,7 +230,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     }
     if (processingConsent) {
       try {
-        const result = await deps.extract({ photoId: photo.id });
+        // With the description, so a photo adds to what the words said instead of replacing it.
+        const result = await deps.extract({ text: description.trim() || undefined, photoId: photo.id });
         await updateAttributes(pool, "pet", input.params.petId, result.attributes);
       } catch {
         // The uploaded photo is still useful when extraction is unavailable.

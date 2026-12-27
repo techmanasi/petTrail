@@ -97,7 +97,8 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
        ORDER BY st.created_at, st.run_id, st.sequence`, [pet.id],
     );
     const latest = await pool.query(
-      `SELECT output FROM agent_runs WHERE pet_id = $1 AND jsonb_typeof(output -> 'drafts') = 'object'
+      // The agent stores the drafts object itself as the run's output (lib/agent/store.ts).
+      `SELECT output FROM agent_runs WHERE pet_id = $1 AND jsonb_typeof(output -> 'searchPlan') = 'string'
        ORDER BY created_at DESC, id DESC LIMIT 1`, [pet.id],
     );
     const anchor = latestConfirmation.rows[0];
@@ -115,7 +116,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
       pet, candidates: candidates.rows.map(projectReview), radiusMetres, center,
       confirmedTrail: trail.rows.map(point => ({ lat: Number(point.lat), lon: Number(point.lon) })),
       steps: steps.rows.map(step => ({ ...step, createdAt: iso(step.createdAt) })),
-      latestDrafts: latest.rows[0]?.output?.drafts ?? null,
+      latestDrafts: latest.rows[0]?.output ?? null,
     }));
   });
 

@@ -31,6 +31,7 @@ type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const NEARBY_RADIUS_METRES = 5_000;
+const PET_WORDS: Record<string, string> = { cat: "cat", dog: "dog", bird: "bird" };
 
 function iso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -131,6 +132,8 @@ async function nearbyTargets(pool: PoolLike, petId: string): Promise<Target[]> {
      FROM home_areas h
      JOIN consents c ON c.id = h.consent_id
      WHERE h.owner_id <> $1
+       AND h.retention_until > now()
+       AND c.retention_until > now()
        AND c.purpose = 'nearby_alerts'
        AND c.withdrawn_at IS NULL
        AND c.owner_id = h.owner_id`,
@@ -147,8 +150,8 @@ async function nearbyTargets(pool: PoolLike, petId: string): Promise<Target[]> {
       candidateId: null,
       petId,
       retentionUntil: iso(row.retentionUntil),
-      title: "Possible sighting near you",
-      body: `A possible sighting of a ${String(pet.species)} was reported near ${String(pet.generalArea)}. This is not confirmed. Open PetTrail to check.`,
+      title: "Lost pet near you",
+      body: `A ${PET_WORDS[String(pet.species)] ?? "pet"} was reported lost near ${String(pet.generalArea)}. Open PetTrail to see the description.`,
     }))
     .filter((_, index) => {
       const row = homes.rows[index];

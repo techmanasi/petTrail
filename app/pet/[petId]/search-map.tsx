@@ -86,15 +86,21 @@ function areaFeatureCollection(data: Diary, candidates: DiaryCandidate[]) {
   return { type: "FeatureCollection", features } as const;
 }
 
-// Zoom so the search ring roughly fills the map box.
-function startingZoom(data: Diary): number {
-  const radius = data.radiusMetres;
-  if (radius === null || radius <= 0) return 15;
-  const metresPerPixel = (2 * radius) / 300;
-  const atLatitude = 156543.03 * Math.cos((data.center.lat * Math.PI) / 180);
-  const zoom = Math.log2(atLatitude / metresPerPixel);
-  return Math.min(16, Math.max(11, zoom));
+// South-west and north-east corners holding the centre, the whole search ring,
+// the trail and every pin that is drawn (rejected sightings are not).
+export function mapBounds(data: Diary): [[number, number], [number, number]] {
+  const points: number[][] = [
+    asLngLat(data.center),
+    ...(data.radiusMetres ? ringPolygonCoords(data.center, data.radiusMetres) : []),
+    ...data.confirmedTrail.map(asLngLat),
+    ...data.candidates.filter(c => c.sighting.decision !== "rejected").map(c => asLngLat(c.sighting.location)),
+  ];
+  const lons = points.map(point => point[0]);
+  const lats = points.map(point => point[1]);
+  return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
 }
+// Room for half a 44 px pin button, the ring label at the top and the map credit below.
+const FIT_OPTIONS = { padding: { top: 56, bottom: 80, left: 32, right: 32 }, maxZoom: 16 };
 
 export function SearchMap({ data, candidates }: { data: Diary; candidates: DiaryCandidate[] }) {
   const [tilesFailed, setTilesFailed] = useState(false);
@@ -132,8 +138,8 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
         map = new maplibre.Map({
           container: containerRef.current,
           style: MAP_STYLE_URL,
-          center: asLngLat(data.center),
-          zoom: startingZoom(data),
+          bounds: mapBounds(data),
+          fitBoundsOptions: FIT_OPTIONS,
           attributionControl: { compact: true },
         });
       } catch {
@@ -253,7 +259,7 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
       <div
         ref={containerRef}
         style={{ height: MAP_HEIGHT_PX, width: "100%" }}
-        role="img"
+        role="region"
         aria-label={`Map of the search area around ${data.pet.generalArea} with the search ring, confirmed trail and sighting pins.`}
       />
       <figcaption style={{ position: "absolute", top: "8px", left: "8px" }}>

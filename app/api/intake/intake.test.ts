@@ -68,10 +68,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
       matchPhoto: async () => { throw new Error("matching unavailable"); },
       matchText: async () => { throw new Error("matching unavailable"); },
       dispatch: async () => { throw new Error("agent unavailable"); },
+      notify: async () => ({ delivered: 0, skipped: 0 }),
       fetch: async () => { throw new Error("embedding unavailable"); },
       ...overrides,
     });
   }
+
+  it("alerts opted-in neighbours after a lost report without depending on the alert", async () => {
+    const tasks: Array<() => Promise<void>> = [];
+    const alert = vi.fn(async () => { throw new Error("push unavailable"); });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const petId = await createPet(dependencies({ notify: alert, defer: (task: () => Promise<void>) => { tasks.push(task); } }));
+    expect(alert).not.toHaveBeenCalled();
+    for (const task of tasks) await task();
+    expect(alert).toHaveBeenCalledWith({ kind: "nearby", petId });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
 
   async function createPet(handlers = dependencies()) {
     const response = await handlers.createPet(new Request("http://test/api/intake/pets", {

@@ -6,7 +6,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl";
 import { SecondaryButton, TextField } from "@/ui";
 import {
+  DEFAULT_MAP_ZOOM,
   formatPointInWords,
+  mapCentre,
   OPENFREEMAP_LIBERTY_STYLE,
   parseCoordinates,
 } from "./locationHelpers";
@@ -76,11 +78,13 @@ export function LocationPicker({
         maplibreRef.current = maplibregl;
 
         const initial = parseCoordinates(latText, lonText).point;
+        // Referenced literally so Next can inline it into the client bundle at build time.
+        const home = mapCentre(process.env.NEXT_PUBLIC_MAP_CENTER);
         const map = new maplibregl.Map({
           container: mapContainerRef.current,
           style: OPENFREEMAP_LIBERTY_STYLE,
-          center: initial ? [initial.lon, initial.lat] : [0, 0],
-          zoom: initial ? 14 : 1,
+          center: initial ? [initial.lon, initial.lat] : [home.lon, home.lat],
+          zoom: initial ? 14 : DEFAULT_MAP_ZOOM,
           attributionControl: { compact: true },
         });
         mapRef.current = map;

@@ -1,10 +1,17 @@
 import { defineConfig } from "@playwright/test";
 
+// The scenario in e2e/ needs a migrated database in DATABASE_URL. Set E2E_BASE_URL
+// to test a server you started yourself instead of port 3100.
+const external = process.env.E2E_BASE_URL;
+const baseURL = external ?? "http://127.0.0.1:3100";
+
 export default defineConfig({
   testDir: "./e2e",
-  use: { browserName: "chromium", baseURL: "http://127.0.0.1:3100" },
-  webServer: process.env.PLAYWRIGHT_COMPOSE === "1" ? undefined : {
-    command: "npm run dev", url: "http://127.0.0.1:3100",
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
+  use: { browserName: "chromium", baseURL, trace: "retain-on-failure" },
+  webServer: external || process.env.PLAYWRIGHT_COMPOSE === "1" ? undefined : {
+    command: "npm run dev", url: baseURL,
     reuseExistingServer: !process.env.CI, env: { LLM_FAKE: "1" },
   },
 });

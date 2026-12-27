@@ -122,7 +122,10 @@ function summarizeTool(name: AgentToolName, input: unknown, output: unknown): st
 async function resolveAgentModel(externalProcessingAllowed: boolean) {
   if (!externalProcessingAllowed) return createDeterministicAgentModel();
   try {
-    return getModel("agent");
+    const model = getModel("agent");
+    // The registry's offline fake answers in text only, so it would call no tool
+    // and leave the log and drafts empty. Offline runs use the scripted model.
+    return typeof model !== "string" && model.provider === "fake" ? createDeterministicAgentModel() : model;
   } catch (error) {
     if (process.env.LLM_FAKE === "1" && error instanceof NotImplemented) {
       // L1 is still a stub on this branch; the production path calls getModel.

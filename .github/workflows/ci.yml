@@ -73,8 +73,25 @@ jobs:
       - run: python -m pytest services/embed -ra
 
   e2e:
-    name: Playwright smoke test
+    name: Playwright scenario
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: pettrail
+          POSTGRES_USER: pettrail
+          POSTGRES_PASSWORD: pettrail_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U pettrail -d pettrail"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Synthetic credentials, copied from the committed .env.example. Not secrets.
+      DATABASE_URL: postgresql://pettrail:pettrail_test@127.0.0.1:5432/pettrail
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,5 +100,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate
+      # No embedding service runs here; the scenario does not need one.
       # playwright.config.ts starts `npm run dev` with LLM_FAKE=1 itself.
       - run: npm run e2e
