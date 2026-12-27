@@ -78,6 +78,7 @@ The status is always written in words as well as shown by colour.
 | Check a match | Owner's photo and sighting photo side by side, caution note, ownership question, "Yes, that's Miso" and "Not my cat" | Contact details are not shared before the ownership check |
 | Agent log and share | Timed agent steps, QR preview, "Print flyer with QR" | The agent suggests; only the owner confirms |
 | Printable flyer | A4 sheet of four cut-out flyers with dashed cut lines | See below |
+| Community | Directory of volunteers, clinics and shelters; nearby alerts opt-in; report abuse | No phone numbers or addresses; contact goes through the relay. Alerts are off until consent; the home point is rounded before saving |
 | My pets | Log in or sign up, then the owner's pets with their status | Primary action reports a lost pet |
 
 Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited".
@@ -105,6 +106,6 @@ Short, plain and direct: "Saw an animal?", "Is this Miso?", "Sent. Thank you." B
 
 ## Not yet designed
 
-Sign-up and log-in, consent notice and withdrawal, adding photos later, alert-threshold setting, mark as found, location picker, directory of volunteers and clinics, report-abuse button, and empty, loading and error states.
+Sign-up and log-in, consent notice and withdrawal, adding photos later, alert-threshold setting, mark as found, location picker, and empty, loading and error states.
 
 The QR code in the mock-up is a sample and does not scan. The mock-ups have not been checked rendered or test-printed, so verify fit and print size during the build.

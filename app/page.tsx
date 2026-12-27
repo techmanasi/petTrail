@@ -78,6 +78,13 @@ export default function Home() {
           Go to my pets
         </Link>
       </section>
+
+      <Link
+        href="/community"
+        style={{ display: "inline-flex", alignItems: "center", minHeight: "var(--touch-min)", fontWeight: 600 }}
+      >
+        Volunteers, clinics and nearby alerts
+      </Link>
     </Screen>
   );
 }

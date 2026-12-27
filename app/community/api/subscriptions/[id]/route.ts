@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { communityHandlers } from "../../default";
 
-export function DELETE(): never {
-  throw new NotImplemented("N2 unsubscribe");
-}
+export const DELETE = communityHandlers.unsubscribe;

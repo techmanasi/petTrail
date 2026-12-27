@@ -1,9 +1,4 @@
-import { NotImplemented } from "@/contracts/stub";
+import { communityHandlers } from "../default";
 
-export function PUT(): never {
-  throw new NotImplemented("N2 optInNearby");
-}
-
-export function DELETE(): never {
-  throw new NotImplemented("N2 optOutNearby");
-}
+export const PUT = communityHandlers.optInNearby;
+export const DELETE = communityHandlers.optOutNearby;
