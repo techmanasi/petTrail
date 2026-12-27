@@ -177,6 +177,7 @@ describe("N1 notify and share link", () => {
     expect(state.alerts[0][1]).toBe(ids.nearbyOwner);
     expect(state.alerts[0][2]).toBeNull();
     expect(state.alerts[0][4]).toBe("nearby");
+    expect(state.queries.find(query => /FROM home_areas/.test(query.sql))?.sql).toContain("c.withdrawn_at IS NULL");
 
     state.homes = [];
     state.alerts = [];

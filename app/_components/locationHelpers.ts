@@ -5,6 +5,16 @@ export interface Coordinates {
   lon: number;
 }
 
+/** Where an empty map opens, so a first tap lands in the right city. */
+export const DEFAULT_MAP_CENTER: Coordinates = { lat: 25.197, lon: 55.274 };
+export const DEFAULT_MAP_ZOOM = 13;
+
+/** Reads a "lat,lon" setting; anything unusable falls back to the default. */
+export function mapCentre(value: string | undefined): Coordinates {
+  const [lat = "", lon = "", ...rest] = (value ?? "").split(",");
+  return (rest.length === 0 && lat.trim() && lon.trim() && parseCoordinates(lat, lon).point) || DEFAULT_MAP_CENTER;
+}
+
 export interface ParsedCoordinates {
   point: Coordinates | null;
   missingError?: string;

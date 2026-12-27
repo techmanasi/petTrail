@@ -6,6 +6,7 @@ import { readApiError } from "./apiError";
 import { LocationPicker } from "./LocationPicker";
 import {
   formatPointInWords,
+  mapCentre,
   OPENFREEMAP_LIBERTY_STYLE,
   parseCoordinates,
 } from "./locationHelpers";
@@ -85,6 +86,13 @@ describe("LocationPicker and helpers", () => {
     expect(valid.missingError).toBeUndefined();
     expect(valid.latError).toBeUndefined();
     expect(valid.lonError).toBeUndefined();
+  });
+
+  it("opens an empty map on the configured city, or the default one", () => {
+    expect(mapCentre("12.34, 45.67")).toEqual({ lat: 12.34, lon: 45.67 });
+    for (const unusable of [undefined, "", "12.34", "0,0", "95,10", "1,2,3", "north,east", ","]) {
+      expect(mapCentre(unusable)).toEqual({ lat: 25.197, lon: 55.274 });
+    }
   });
 
   it("formats coordinates in words for all hemispheres", () => {
