@@ -92,7 +92,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
         <FlyerHeader
           title={`Is this ${pet.name}?`}
           tone="ink"
-          status={`Possible match, not certain · ${method === "photo" ? "Photo check" : "Description check"} · rank ${rank} of 5`}
+          status={`Possible match, not certain · ${method === "photo" ? "Photo check" : "Description check"} · rank ${rank}`}
         />
       }
       action={

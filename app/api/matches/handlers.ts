@@ -8,8 +8,8 @@ import { searchRadius } from "@/lib/zone";
 import { dispatch } from "@/lib/pipeline";
 import { currentOwner } from "@/lib/auth";
 import {
-  bodyJson, getDefaultPool, hasProcessingConsent, HttpError, iso, json, Params, petFromRow, requireOwner, rounded, run, verifyAnswer,
-  type AuthDependencies,
+  afterResponse, bodyJson, dispatchSafely, getDefaultPool, hasProcessingConsent, HttpError, iso, json, Params, petFromRow, requireOwner, rounded, run, verifyAnswer,
+  type AuthDependencies, type Defer,
 } from "../intake/shared";
 
 type MatchesDependencies = {
@@ -17,11 +17,12 @@ type MatchesDependencies = {
   auth: Pick<AuthDependencies, "currentOwner">;
   searchRadius: SearchRadius;
   dispatch: RunAgent;
+  defer: Defer;
   now: () => Date;
 };
 type Review = z.infer<typeof api.review.response>;
 const defaults: MatchesDependencies = {
-  getPool: getDefaultPool, auth: { currentOwner }, searchRadius, dispatch, now: () => new Date(),
+  getPool: getDefaultPool, auth: { currentOwner }, searchRadius, dispatch, defer: afterResponse, now: () => new Date(),
 };
 const petColumns = `id, owner_id, name, species, outdoor_access, description, attributes, last_seen_at, lat, lon,
   general_area, status, false_alert_rate, retention_until`;
@@ -104,8 +105,9 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const anchorTime = anchor ? iso(anchor.decided_at) : pet.lastSeenAt;
     let radiusMetres: number | null = null;
     try {
-      radiusMetres = deps.searchRadius({ species: pet.species, outdoorAccess: pet.outdoorAccess,
+      const radius = deps.searchRadius({ species: pet.species, outdoorAccess: pet.outdoorAccess,
         elapsedHours: Math.max(0, (deps.now().getTime() - new Date(anchorTime).getTime()) / 3_600_000) });
+      radiusMetres = radius === null ? null : Math.round(radius);
     } catch {
       // HQ remains usable without the optional radius calculator.
     }
@@ -208,11 +210,8 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
       transaction.release();
     }
     if (changed && processingConsent) {
-      try {
-        await deps.dispatch({ kind: "confirmation", sightingId: String(row.sighting_id), petId: String(row.pet_id), candidateId: input.params.candidateId });
-      } catch {
-        // Confirmation is committed before the retriable agent dispatch.
-      }
+      const event = { kind: "confirmation" as const, sightingId: String(row.sighting_id), petId: String(row.pet_id), candidateId: input.params.candidateId };
+      deps.defer(() => dispatchSafely(deps.dispatch, event));
     }
     return json(api.confirm.response.parse(projectReview(row)));
   });

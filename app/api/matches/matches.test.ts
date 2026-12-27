@@ -49,7 +49,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
   });
 
   function handlers() {
-    return createMatchesHandlers({ getPool: async () => pool, auth, dispatch, searchRadius: () => 321, now: () => new Date() });
+    return createMatchesHandlers({ getPool: async () => pool, auth, dispatch, searchRadius: () => 320.6, now: () => new Date() });
   }
   const context = () => ({ params: Promise.resolve({ candidateId }) });
   const ownerRequest = (path = "http://test", method = "GET", body?: unknown) => new Request(path, {
@@ -82,7 +82,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const pet = await pool.query("SELECT lat, lon FROM pets WHERE id = $1", [petId]);
     expect({ lat: Number(pet.rows[0].lat), lon: Number(pet.rows[0].lon) }).toEqual(original);
     const after = await apiHandlers.ownerHq(ownerRequest(), { params: Promise.resolve({ petId }) });
-    expect((await after.json()).center).toEqual(exact);
+    expect(await after.json()).toMatchObject({ center: exact, radiusMetres: 321 });
     const repeated = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
     expect(repeated.status).toBe(409);
   });
@@ -134,4 +134,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(dispatch).not.toHaveBeenCalled();
     expect((await pool.query("SELECT status FROM sightings WHERE id = $1", [sightingId])).rows[0].status).toBe("confirmed");
   });
+  it("responds to a confirmation without waiting for the agent run, and logs its failure", async () => {
+    await grantProcessingConsent();
+    const tasks: Array<() => Promise<void>> = [];
+    const failing = vi.fn(async () => { throw new Error("agent unavailable"); });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const apiHandlers = createMatchesHandlers({ getPool: async () => pool, auth, dispatch: failing, defer: task => { tasks.push(task); } });
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect(failing).not.toHaveBeenCalled();
+    await tasks[0]();
+    expect(failing).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Agent dispatch failed"), expect.any(Error));
+    log.mockRestore();
+  });
+
 });

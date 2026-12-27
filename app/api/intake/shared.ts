@@ -1,7 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import type { Pool, PoolClient } from "pg";
 import { ZodError } from "zod";
+import type { RunAgent } from "@/contracts/agent";
 import type { Authenticate, CurrentOwner, GetOrCreateGuest, SignOut } from "@/contracts/auth";
 import { httpError } from "@/contracts/http";
 import { NotImplemented } from "@/contracts/stub";
@@ -18,6 +19,26 @@ export type AuthDependencies = {
 export type Reporter =
   | { kind: "owner"; id: string; cookie: null }
   | { kind: "guest"; id: string; cookie: Awaited<ReturnType<GetOrCreateGuest>>["cookie"] };
+
+export type Defer = (task: () => Promise<void>) => void;
+
+/** Runs a task once the response is sent; outside a Next request it starts straight away, unawaited. */
+export const afterResponse: Defer = task => {
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
+};
+
+/** A committed report or decision never depends on the agent run, so failures are only logged. */
+export async function dispatchSafely(dispatch: RunAgent, event: Parameters<RunAgent>[0]) {
+  try {
+    await dispatch(event);
+  } catch (error) {
+    console.error(`Agent dispatch failed for ${event.kind} of sighting ${event.sightingId}`, error);
+  }
+}
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const REPORT_RETENTION_MS = 90 * DAY_MS;

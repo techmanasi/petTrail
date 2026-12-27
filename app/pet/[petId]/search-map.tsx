@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MaplibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { loadMaplibre } from "@/app/_components/maplibre";
 import type { ApiResponse } from "@/contracts/http";
 import { MapPin, SearchRing, Trail } from "@/ui";
 
@@ -118,7 +119,7 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
       }
       let maplibre: typeof import("maplibre-gl");
       try {
-        maplibre = await import("maplibre-gl");
+        maplibre = await loadMaplibre();
       } catch {
         degrade();
         return;

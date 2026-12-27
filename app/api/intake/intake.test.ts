@@ -280,4 +280,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     const expired = await handlers.readPhoto(new Request("http://test/photo", { headers: { "x-test-guest": guestId } }), context);
     expect(expired.status).toBe(404);
   });
+  it("answers a sighting without waiting for the agent run, and logs its failure", async () => {
+    const petId = await createPet();
+    const tasks: Array<() => Promise<void>> = [];
+    const dispatchMock = vi.fn(async () => { throw new Error("agent unavailable"); });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const handlers = dependencies({ dispatch: dispatchMock, defer: (task: () => Promise<void>) => { tasks.push(task); } });
+    expect((await handlers.reportSighting(sightingRequest(randomUUID(), petId))).status).toBe(201);
+    expect(dispatchMock).not.toHaveBeenCalled();
+    await tasks[0]();
+    expect(dispatchMock).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Agent dispatch failed"), expect.any(Error));
+    log.mockRestore();
+  });
+
 });

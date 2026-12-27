@@ -64,7 +64,8 @@ describe("Match review (U4)", () => {
     expect(html).toContain("Yes, that&#x27;s Pip");
     expect(html).toContain("Not my cat");
     expect(html).toContain("82% similar");
-    expect(html).toContain("rank 1 of 5");
+    expect(html).toContain("rank 1");
+    expect(html).not.toContain("of 5");
     expect(html).toContain("point rounded until you confirm");
   });
 

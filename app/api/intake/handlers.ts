@@ -16,9 +16,9 @@ import { matchText } from "@/lib/match/text";
 import { currentOwner, getOrCreateGuest, signIn, signOut, signUp } from "@/lib/auth";
 import { getEmbedding, photoPath, removePhoto, removePhotos, sanitizePhoto } from "./photos";
 import {
-  bodyJson, bodyMultipart, expireCookie, getDefaultPool, hasProcessingConsent, hashAnswer, hashToken, HttpError, iso, json, Params,
+  afterResponse, bodyJson, bodyMultipart, dispatchSafely, expireCookie, getDefaultPool, hasProcessingConsent, hashAnswer, hashToken, HttpError, iso, json, Params,
   petFromRow, PET_RETENTION_MS, photoMultipart, reporter, requireOwner, retentionDate, run, setSessionCookie, type AuthDependencies,
-  type Reporter,
+  type Defer, type Reporter,
 } from "./shared";
 import { createIntakeRateLimiter } from "./rate-limit";
 
@@ -30,6 +30,7 @@ export type IntakeDependencies = {
   matchPhoto: MatchPhoto;
   matchText: MatchText;
   dispatch: RunAgent;
+  defer: Defer;
   creditReport: CreditReport;
   fetch: typeof fetch;
   now: () => Date;
@@ -38,7 +39,7 @@ export type IntakeDependencies = {
 const defaults: IntakeDependencies = {
   getPool: getDefaultPool,
   auth: { currentOwner, getOrCreateGuest, signUp, signIn, signOut },
-  extract, matchPhoto, matchText, dispatch, creditReport, fetch,
+  extract, matchPhoto, matchText, dispatch, defer: afterResponse, creditReport, fetch,
   now: () => new Date(),
 };
 
@@ -334,11 +335,7 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
         // Matching failures never make an otherwise committed intake fail.
       }
       if (processingConsent) {
-        try {
-          await deps.dispatch({ kind: "sighting", sightingId: metadata.reportId });
-        } catch {
-          // Agent dispatch is retriable and deliberately non-fatal to intake.
-        }
+        deps.defer(() => dispatchSafely(deps.dispatch, { kind: "sighting", sightingId: metadata.reportId }));
       }
     }
     const response = api.reportSighting.response.parse({

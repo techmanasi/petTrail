@@ -1,6 +1,7 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import { loadMaplibre } from "./maplibre";
 import { useEffect, useId, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker as MapLibreMarker } from "maplibre-gl";
 import { SecondaryButton, TextField } from "@/ui";
@@ -70,7 +71,7 @@ export function LocationPicker({
       if (!container) return;
 
       try {
-        const maplibregl = await import("maplibre-gl");
+        const maplibregl = await loadMaplibre();
         if (cancelled || !mapContainerRef.current) return;
         maplibreRef.current = maplibregl;
 
