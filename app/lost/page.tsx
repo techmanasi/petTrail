@@ -12,6 +12,8 @@ function LostFallback() {
   );
 }
 
+export const metadata = { title: "Report a lost pet" };
+
 export default function LostPage() {
   return (
     <Suspense fallback={<LostFallback />}>

@@ -569,9 +569,6 @@ export function SightingClient() {
             <SecondaryButton fullWidth onClick={handleReportAnother}>
               Report another sighting
             </SecondaryButton>
-            <Link href="/" className="pt-btn pt-btn-secondary pt-btn-full">
-              Back to home
-            </Link>
           </>
         }
       >
@@ -1080,18 +1077,6 @@ export function SightingClient() {
           {submitError}
         </div>
       ) : null}
-
-      <Link
-        href="/"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          minHeight: "var(--touch-min)",
-          fontWeight: 600,
-        }}
-      >
-        Back to home
-      </Link>
     </Screen>
   );
 }

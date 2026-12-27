@@ -70,7 +70,7 @@ describe("HTTP password gate", () => {
     expect(await gateCookieValid(expired, PASSWORD)).toBe(false);
     expect((await call("http://localhost:3100/", { cookie: `pettrail_gate=${expired}` })).status).toBe(401);
     const valid = await createGateCookie(PASSWORD);
-    const tampered = `${valid.slice(0, -2)}ff`;
+    const tampered = `${valid.slice(0, -2)}${valid.endsWith("ff") ? "00" : "ff"}`;
     expect(await gateCookieValid(tampered, PASSWORD)).toBe(false);
     expect((await call("http://localhost:3100/", { cookie: `pettrail_gate=${tampered}` })).status).toBe(401);
   });

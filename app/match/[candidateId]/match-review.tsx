@@ -47,6 +47,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
   const [error, setError] = useState("");
   const [reason, setReason] = useState<UnsureBody["reason"] | null>(null);
   const [note, setNote] = useState("");
+  const [wentBack, setWentBack] = useState(false);
   const ownerPhoto = usePhotoUrl(pet.photoIds[0] ?? null);
   const sightingPhoto = usePhotoUrl(sighting.photoIds[0] ?? null);
   const busy = phase === "confirming" || phase === "rejecting" || phase === "saving";
@@ -94,7 +95,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
     return (
       <Screen
         header={<FlyerHeader title={`Yes, that is ${pet.name}`} status={`Confirmed sighting · ${sighting.generalArea}`} />}
-        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
       >
         <p role="status">Confirmed. The search area now centres on this sighting, and this sighting appears on your map.</p>
         <p className="pt-data">Message the reporter from your HQ to arrange the handover.</p>
@@ -106,7 +107,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
     return (
       <Screen
         header={<FlyerHeader title="Not my cat" tone="ink" status="Sighting stays unlisted" />}
-        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
       >
         <p role="status">Rejected. This sighting stays unlisted and your search area is unchanged.</p>
       </Screen>
@@ -117,7 +118,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
     return (
       <Screen
         header={<FlyerHeader title="Not sure" tone="ink" status="Sighting stays open" />}
-        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>}
+        action={<Link className="pt-btn pt-btn-primary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>}
       >
         <p role="status">Saved. Nothing has changed on your map, and you can check this sighting again later.</p>
       </Screen>
@@ -147,7 +148,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
           <PrimaryButton type="button" disabled={busy || !reason || (reason === "other" && !note.trim())} onClick={() => void saveUnsure()}>
             {phase === "saving" ? "Saving…" : "Save as not sure"}
           </PrimaryButton>
-          <SecondaryButton type="button" disabled={busy} onClick={() => setPhase("form")}>Go back</SecondaryButton>
+          <SecondaryButton type="button" disabled={busy} onClick={() => { setWentBack(true); setPhase("form"); }}>Go back</SecondaryButton>
         </>
       ) : (
         <>
@@ -157,12 +158,12 @@ export function ReviewView({ data }: { data: ReviewData }) {
           <SecondaryButton type="button" disabled={busy} onClick={() => void decide("reject")}>
             {phase === "rejecting" ? "Rejecting…" : "Not my cat"}
           </SecondaryButton>
-          <SecondaryButton type="button" disabled={busy} onClick={() => setPhase("unsure")}>Not sure</SecondaryButton>
+          <SecondaryButton type="button" disabled={busy} autoFocus={wentBack} onClick={() => setPhase("unsure")}>Not sure</SecondaryButton>
         </>
       )}
       onSubmit={event => void decide("confirm", event)}
     >
-      <Link className="pt-btn pt-btn-secondary" href={`/pet/${pet.id}`}>Back to Owner HQ</Link>
+      <Link className="pt-btn pt-btn-secondary" href={`/pet/${pet.id}`}>Back to {pet.name}’s lost report</Link>
       <p className="pt-data" role="note">
         Possible match, not certain. Photos and descriptions can look alike. Look carefully before you answer.
       </p>
@@ -194,7 +195,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
           <h2 id="unsure-heading" className="pt-heading">Why are you not sure?</h2>
           <div className="pt-row" role="group" aria-labelledby="unsure-heading" style={{ flexWrap: "wrap" }}>
             {(Object.keys(UNSURE_REASONS) as UnsureBody["reason"][]).map(key => (
-              <ChoiceChip key={key} label={UNSURE_REASONS[key]} selected={reason === key} disabled={busy} onClick={() => setReason(key)} />
+              <ChoiceChip key={key} autoFocus={key === "image"} label={UNSURE_REASONS[key]} selected={reason === key} disabled={busy} onClick={() => setReason(key)} />
             ))}
           </div>
           {reason === "other" && <TextField label="Your reason" name="unsureNote" value={note} maxLength={200} disabled={busy}

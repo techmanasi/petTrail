@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { FlyerHeader, Screen } from "@/ui";
+
+export const metadata = { title: "Terms" };
 
 export default function Page() {
   return (
-    <Screen header={<FlyerHeader title="Terms" status="Version 2 · Test data only" />}
-      action={<Link className="pt-btn pt-btn-secondary" href="/">Back to home</Link>}>
+    <Screen header={<FlyerHeader title="Terms" status="Version 2 · Test data only" />}>
       <h2 className="pt-heading">Your photos</h2>
       <p>Images you add to PetTrail will be used to train models.</p>
       <p>We keep a copy of every image for this. Removing a report or a photo hides it from the app but does not delete the image or its record.</p>

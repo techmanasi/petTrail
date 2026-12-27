@@ -12,6 +12,8 @@ function SightingFallback() {
   );
 }
 
+export const metadata = { title: "Report a sighting" };
+
 export default function SightingPage() {
   return (
     <Suspense fallback={<SightingFallback />}>

@@ -356,31 +356,6 @@ export function LostReportClient() {
     }
   }
 
-  async function handleLogout() {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const res = await fetch("/api/intake/auth/logout", {
-        method: "POST",
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        setAuthError(await readApiError(res, "Could not log out"));
-        return;
-      }
-      setOwner(null);
-      setExistingPets([]);
-      setPetsError(null);
-      setActivePet(null);
-      setConsents(null);
-      setConsentsOpen(false);
-    } catch {
-      setAuthError("Could not log out. Please try again.");
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
   async function loadConsents() {
     setConsentsBusy(true);
     setConsentsError(null);
@@ -724,18 +699,6 @@ export function LostReportClient() {
             {photoBusy ? "Uploading photos..." : "Upload selected photos"}
           </SecondaryButton>
         </section>
-
-        <Link
-          href="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            minHeight: "var(--touch-min)",
-            fontWeight: 600,
-          }}
-        >
-          Back to home
-        </Link>
       </Screen>
     );
   }
@@ -808,9 +771,6 @@ export function LostReportClient() {
               Signed in as <strong>{owner.login}</strong>
             </p>
             <div className="pt-row">
-              <SecondaryButton disabled={authBusy} onClick={() => void handleLogout()}>
-                Log out
-              </SecondaryButton>
               <SecondaryButton
                 onClick={() => {
                   const next = !consentsOpen;
@@ -1198,18 +1158,6 @@ export function LostReportClient() {
           {submitError}
         </div>
       ) : null}
-
-      <Link
-        href="/"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          minHeight: "var(--touch-min)",
-          fontWeight: 600,
-        }}
-      >
-        Back to home
-      </Link>
     </Screen>
   );
 }

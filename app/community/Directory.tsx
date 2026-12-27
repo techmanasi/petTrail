@@ -78,7 +78,6 @@ export function DirectoryView({ state, signedIn, onRetry }: { state: DirectorySt
   return (
     <Screen header={<FlyerHeader title="Community" status="Volunteers, clinics, shelters · Test data only" />} action={<>
       <Link className="pt-btn pt-btn-primary" href="/community/nearby">Nearby alerts</Link>
-      <Link className="pt-btn pt-btn-secondary" href="/">Back to home</Link>
     </>}>
       <p style={{ margin: 0 }}>Messages go through PetTrail. Phone numbers and addresses are not shown.</p>
       {state.status === "loading" && <p role="status">Loading…</p>}

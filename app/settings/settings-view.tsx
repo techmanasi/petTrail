@@ -39,7 +39,6 @@ export function SettingsView({ state, busy, error, onPause, onRetry }: {
     return (
       <Screen header={header} action={<>
         <Link className="pt-btn pt-btn-primary" href="/pet">Log in or sign up</Link>
-        <Link className="pt-btn pt-btn-secondary" href="/">Back to home</Link>
       </>}>
         <p>Log in to change your alerts.</p>
       </Screen>

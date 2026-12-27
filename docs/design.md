@@ -43,7 +43,8 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 ## Layout
 
 - Phone first: 390 × 844 frame, 20 px side padding, one column.
-- Main action sits at the bottom of the screen, full width.
+- Main action sits at the bottom of the screen, full width, just above the navigation bar.
+- Below 560 px of height (small windows, high zoom) the whole page scrolls.
 - Touch targets at least 44 px. Inputs 48 px, primary buttons 48–52 px.
 - Keyboard focus must stay visible. Every input has a label.
 
@@ -57,12 +58,14 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 | Text field | Bold label above, white box, 2 px ink border |
 | Flyer header | Yellow (or ink) block with a large display title and a mono status line |
 | Photo slot | `--slot` area with a mono label |
-| Map pin | Numbered circle: **ink = confirmed**, **yellow = waiting for the owner** |
+| Map pin | Numbered circle: **ink, solid edge = confirmed**, **yellow, dashed edge = waiting for the owner**, with a one-line key under the map |
 | Trail | Solid blue between confirmed sightings; dashed to an unconfirmed one |
 | Search ring | Dashed ink circle with a light yellow fill, labelled with its radius in metres |
 | Diary entry | Mono time column, then numbered description and status, divided by a rule |
 | Agent step | Mono time, blue tool name, one plain sentence of result |
 | Message bubble | 2 px border; own messages yellow on the right, others white on the left |
+| Bottom navigation | On every screen: Home, Report lost, Saw an animal, Menu. The current item is inverted and underlined. Hidden in print |
+| Menu | Hamburger button in the bar: signed-in name, My account and pets, Settings, Log out; or Log in or sign up. Escape closes it |
 | Location picker | "Use my location" button, place search, small map where tapping drops a pin that can be dragged, chosen point in words, and coordinate fields as fallback |
 
 The status is always written in words as well as shown by colour.
@@ -86,6 +89,13 @@ The status is always written in words as well as shown by colour.
 Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited". "Remove listing" also asks for confirmation, then returns to My pets. While lost, the owner can show or hide the exact location, with the same warning.
 
 Flow: report a sighting → sent and messages. Owner: HQ → check a match → HQ. Agent log → printable flyer.
+
+## Accessibility
+
+- Text contrast at least 4.5:1. `--rule` is for dividers only, never the sole edge of a control.
+- Never show a state by colour alone: add words, a shape or a line style.
+- Every screen has its own page title, one `h1`, and headings without skipped levels.
+- When a button opens a confirmation, focus moves to the safe choice; cancelling returns it.
 
 ## Guest messages
 

@@ -3,7 +3,7 @@ export function TermsNote() {
   return (
     <p className="pt-data" style={{ margin: 0 }}>
       Images you add will be used to train models, and you cannot withdraw this later.{" "}
-      <a href="/terms" target="_blank" rel="noopener">Read the terms</a>
+      <a href="/terms" target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", minHeight: "var(--touch-min)" }}>Read the terms</a>
     </p>
   );
 }

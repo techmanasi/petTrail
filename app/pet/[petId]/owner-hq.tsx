@@ -28,6 +28,8 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const [sharing, setSharing] = useState(Boolean(data.shareLocation));
   const [confirmingShare, setConfirmingShare] = useState(false);
   const [rateError, setRateError] = useState("");
+  // Which button opened the panel just cancelled, so keyboard focus returns to it.
+  const [cancelled, setCancelled] = useState<"share" | "found" | "remove" | null>(null);
   const lost = status === "lost";
   const reunited = status === "reunited" || status === "found";
   const candidates = sortBySeenAt(data.candidates);
@@ -116,11 +118,11 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
         <p role="status" style={{ margin: 0, fontWeight: 600 }}>Your location is visible in the lost pet announcement.</p>
         <SecondaryButton disabled={busy} onClick={() => void share(false)}>Hide exact location</SecondaryButton>
       </>}
-      {!sharing && !confirmingShare && <SecondaryButton disabled={busy} onClick={() => setConfirmingShare(true)}>Show exact location</SecondaryButton>}
+      {!sharing && !confirmingShare && <SecondaryButton disabled={busy} autoFocus={cancelled === "share"} onClick={() => setConfirmingShare(true)}>Show exact location</SecondaryButton>}
       {!sharing && confirmingShare && <section className="pt-stack" aria-label="Confirm location sharing" style={{ border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--flyer)", padding: "12px" }}>
         <p role="alert" style={{ margin: 0, fontWeight: 600 }}>{LOCATION_WARNING}.</p>
         <PrimaryButton disabled={busy} onClick={() => void share(true)}>Yes, show it</PrimaryButton>
-        <SecondaryButton disabled={busy} onClick={() => setConfirmingShare(false)}>Keep it hidden</SecondaryButton>
+        <SecondaryButton autoFocus disabled={busy} onClick={() => { setCancelled("share"); setConfirmingShare(false); }}>Keep it hidden</SecondaryButton>
       </section>}
     </>}
     <h2 className="pt-heading">Search settings</h2>
@@ -130,17 +132,17 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       <SecondaryButton type="submit" disabled={busy}>Save threshold</SecondaryButton>
     </form>
     <Link className="pt-btn pt-btn-secondary" href={`/pet/${pet.id}/photos`}>Add a photo</Link>
-    {lost && !confirmingFound && <SecondaryButton disabled={busy} onClick={() => setConfirmingFound(true)}>Mark as found</SecondaryButton>}
+    {lost && !confirmingFound && <SecondaryButton disabled={busy} autoFocus={cancelled === "found"} onClick={() => setConfirmingFound(true)}>Mark as found</SecondaryButton>}
     {lost && confirmingFound && <section className="pt-stack" aria-label="Confirm found" style={{ border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--field)", padding: "12px" }}>
       <p style={{ margin: 0, fontWeight: 600 }}>Is {pet.name} home? This closes the search, the share page and the flyer.</p>
       <PrimaryButton disabled={busy} onClick={() => update()}>Yes, {pet.name} is home</PrimaryButton>
-      <SecondaryButton disabled={busy} onClick={() => setConfirmingFound(false)}>Keep searching</SecondaryButton>
+      <SecondaryButton autoFocus disabled={busy} onClick={() => { setCancelled("found"); setConfirmingFound(false); }}>Keep searching</SecondaryButton>
     </section>}
-    {!confirmingRemove && <SecondaryButton disabled={busy} onClick={() => setConfirmingRemove(true)}>Remove listing</SecondaryButton>}
+    {!confirmingRemove && <SecondaryButton disabled={busy} autoFocus={cancelled === "remove"} onClick={() => setConfirmingRemove(true)}>Remove listing</SecondaryButton>}
     {confirmingRemove && <section className="pt-stack" aria-label="Confirm removal" style={{ border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--field)", padding: "12px" }}>
       <p style={{ margin: 0, fontWeight: 600 }}>Remove {pet.name}’s listing? It leaves your pets, the share page and matching. You cannot undo this.</p>
       <PrimaryButton disabled={busy} onClick={() => void remove()}>Yes, remove listing</PrimaryButton>
-      <SecondaryButton disabled={busy} onClick={() => setConfirmingRemove(false)}>Keep listing</SecondaryButton>
+      <SecondaryButton autoFocus disabled={busy} onClick={() => { setCancelled("remove"); setConfirmingRemove(false); }}>Keep listing</SecondaryButton>
     </section>}
     <Link className="pt-btn pt-btn-secondary" href="/pet">All my pets</Link>
     {message && <p role="status">{message}</p>}
