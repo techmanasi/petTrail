@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
 import { DiaryEntry, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
+import { LOCATION_WARNING } from "@/app/_components/locationWarning";
 import { OwnerResource, requestOwner } from "../owner-resource";
 import { OwnerMessages } from "./owner-messages";
 import { SearchMap, sortBySeenAt } from "./search-map";
@@ -24,6 +25,8 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const [error, setError] = useState("");
   const [confirmingFound, setConfirmingFound] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [sharing, setSharing] = useState(Boolean(data.shareLocation));
+  const [confirmingShare, setConfirmingShare] = useState(false);
   const [rateError, setRateError] = useState("");
   const lost = status === "lost";
   const reunited = status === "reunited" || status === "found";
@@ -54,6 +57,20 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
         setStatus("reunited");
         setConfirmingFound(false);
       }
+    } catch {
+      setError("Could not save your change. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function share(shareLocation: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      await requestOwner(api.setShareLocation, pet.id, { headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareLocation }) });
+      setSharing(shareLocation);
+      setConfirmingShare(false);
     } catch {
       setError("Could not save your change. Try again.");
     } finally {
@@ -93,6 +110,16 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
     {lost && <>
       <Link className="pt-btn pt-btn-secondary" href={`/share/${pet.id}`}>Share page</Link>
       <Link className="pt-btn pt-btn-secondary" href={`/flyer/${pet.id}`}>Printable flyer</Link>
+      {sharing && <>
+        <p role="status" style={{ margin: 0, fontWeight: 600 }}>Your location is visible in the lost pet announcement.</p>
+        <SecondaryButton disabled={busy} onClick={() => void share(false)}>Hide exact location</SecondaryButton>
+      </>}
+      {!sharing && !confirmingShare && <SecondaryButton disabled={busy} onClick={() => setConfirmingShare(true)}>Show exact location</SecondaryButton>}
+      {!sharing && confirmingShare && <section className="pt-stack" aria-label="Confirm location sharing" style={{ border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--flyer)", padding: "12px" }}>
+        <p role="alert" style={{ margin: 0, fontWeight: 600 }}>{LOCATION_WARNING}.</p>
+        <PrimaryButton disabled={busy} onClick={() => void share(true)}>Yes, show it</PrimaryButton>
+        <SecondaryButton disabled={busy} onClick={() => setConfirmingShare(false)}>Keep it hidden</SecondaryButton>
+      </section>}
     </>}
     <h2 className="pt-heading">Search settings</h2>
     <form className="pt-stack" onSubmit={update} noValidate>

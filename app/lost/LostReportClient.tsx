@@ -1,5 +1,6 @@
 "use client";
 
+import { LOCATION_WARNING } from "@/app/_components/locationWarning";
 import { AppearancePicker } from "@/app/_components/AppearancePicker";
 import { EMPTY_APPEARANCE } from "./appearance";
 import { TermsNote } from "@/app/_components/TermsNote";
@@ -1108,6 +1109,19 @@ export function LostReportClient() {
           disabled={submitting}
           required
         />
+
+        <ChoiceChip
+          label="Show my exact location"
+          selected={values.shareLocation ?? false}
+          onClick={() => setValues((prev) => ({ ...prev, shareLocation: !prev.shareLocation }))}
+        />
+        {values.shareLocation ? (
+          <p role="alert" style={{ margin: 0, fontWeight: 600, border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--flyer)", padding: "12px" }}>
+            {LOCATION_WARNING}.
+          </p>
+        ) : (
+          <p className="pt-data" style={{ margin: 0 }}>Off: the announcement shows only the general area.</p>
+        )}
       </section>
 
       <section className="pt-stack" aria-labelledby="lost-ownership-heading">

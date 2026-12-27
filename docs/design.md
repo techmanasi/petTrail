@@ -71,7 +71,7 @@ The status is always written in words as well as shown by colour.
 
 | Screen | Shows | Rules |
 |---|---|---|
-| Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, choice chips for colour, size, markings and collar (each with "Other" and a text field), free description, last seen | A description is enough; photos can be added later |
+| Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, choice chips for colour, size, markings and collar (each with "Other" and a text field), free description, last seen, "Show my exact location" (off by default; turning it on warns "Your location will be visible in the lost pet announcement") | A description is enough; photos can be added later |
 | Report a sighting | Optional photo, what, where, when | No account needed. Test data only; no people or number plates |
 | Sent: message the owner | Confirmation, messages with Yes and No replies, messages left, sign-up prompt | See below |
 | Owner HQ | Pet header, map with ring and trail, search diary, "Check sighting" | The zone moves only on a confirmed sighting |
@@ -83,7 +83,7 @@ The status is always written in words as well as shown by colour.
 | Terms | Plain statement that images are kept and used to train models, that removing only hides, and that this cannot be withdrawn | Linked from the consent section and wherever a photo can be added |
 | My pets | Log in or sign up, then the owner's pets with their status | Primary action reports a lost pet |
 
-Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited". "Remove listing" also asks for confirmation, then returns to My pets.
+Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited". "Remove listing" also asks for confirmation, then returns to My pets. While lost, the owner can show or hide the exact location, with the same warning.
 
 Flow: report a sighting → sent and messages. Owner: HQ → check a match → HQ. Agent log → printable flyer.
 
@@ -99,7 +99,7 @@ Flow: report a sighting → sent and messages. Owner: HQ → check a match → H
 - A4, four flyers (two by two), dashed cut lines with scissors marks.
 - Each has: "Lost cat" (or the species), photo, name, description, general area and a QR code to that pet's sighting form.
 - With no photo, show the description in large type in its place.
-- Never print a phone number or an exact location.
+- Never print a phone number. Print the exact location only if the owner chose to show it.
 - Yellow background, so it also reads when pinned up.
 
 ## Writing

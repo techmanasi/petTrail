@@ -2,7 +2,7 @@
 // appearance terms so private intake prose never reaches either surface: text is
 // only ever searched for these terms, and only the terms themselves are printed.
 import { z } from "zod";
-import { id, nonempty, Pet, species } from "./domain";
+import { id, nonempty, Pet, point, species } from "./domain";
 
 const sizes = ["small", "medium", "large"];
 const colours = [
@@ -54,6 +54,8 @@ const approvedFlyer = z.string().refine(text => {
 export const publicPet = z.strictObject({
   id, name: nonempty, species, publicDescription, generalArea: nonempty,
   photoIds: z.array(id), approvedFlyerText: approvedFlyer.nullable(),
+  // Present only when the owner chose to show it.
+  exactLocation: point.optional(),
 });
 
 // Printing order.
@@ -96,7 +98,7 @@ function findFeatures(text: string, found: Map<Slot, string>) {
 }
 
 // `description` is optional: when supplied, it adds details extraction left out.
-export function projectPublicPet(pet: Pick<Pet, "id" | "name" | "species" | "generalArea" | "attributes"> & { description?: string },
+export function projectPublicPet(pet: Pick<Pet, "id" | "name" | "species" | "generalArea" | "attributes"> & { description?: string; exactLocation?: { lat: number; lon: number } },
   photoIds: string[], approvedFlyerText: string | null) {
   const { id, name, species, generalArea, attributes, description } = pet;
   const animal = animals.includes(species) ? species : "pet";
@@ -107,7 +109,7 @@ export function projectPublicPet(pet: Pick<Pet, "id" | "name" | "species" | "gen
   if (description) findFeatures(description, found);
   for (const marking of attributes?.markings ?? []) findFeatures(marking, found);
   const appearanceText = [size, colour, animal].filter(Boolean).join(" ");
-  return publicPet.parse({ id, name, species, generalArea, photoIds,
+  return publicPet.parse({ id, name, species, generalArea, photoIds, ...(pet.exactLocation ? { exactLocation: pet.exactLocation } : {}),
     publicDescription: found.size ? `${appearanceText} — ${slots.flatMap(slot => found.get(slot) ?? []).join(", ")}` : appearanceText,
     approvedFlyerText: approvedFlyer.safeParse(approvedFlyerText).success ? approvedFlyerText : null });
 }

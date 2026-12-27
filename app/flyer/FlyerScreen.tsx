@@ -184,7 +184,8 @@ export function FlyerScreen({ petId }: { petId: string }) {
         <>
           <p className="pt-data pt-flyer-note pt-no-print">
             Four cut-out flyers on one A4 sheet. Each QR code opens the sighting form for {pet.name}.
-            Prints the general area only, with no phone number or exact location.
+            {" "}
+            {pet.exactLocation ? "Prints the exact location you chose to show, with no phone number." : "Prints the general area only, with no phone number or exact location."}
           </p>
           {photo.status === "loading" ? (
             <p className="pt-data pt-flyer-note pt-no-print" role="status">

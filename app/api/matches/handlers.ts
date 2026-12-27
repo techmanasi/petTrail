@@ -117,6 +117,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
       confirmedTrail: trail.rows.map(point => ({ lat: Number(point.lat), lon: Number(point.lon) })),
       steps: steps.rows.map(step => ({ ...step, createdAt: iso(step.createdAt) })),
       latestDrafts: latest.rows[0]?.output ?? null,
+      shareLocation: Boolean((await pool.query("SELECT share_location FROM pets WHERE id = $1", [input.params.petId])).rows[0]?.share_location),
     }));
   });
 
@@ -124,14 +125,16 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const input = api.publicPet.request.parse({ params: await context.params, query: {}, body: undefined });
     const pool = await deps.getPool();
     const result = await pool.query(
-      `SELECT id, name, species, description, general_area AS "generalArea", attributes, approved_flyer_text,
+      `SELECT id, name, species, description, general_area AS "generalArea", attributes, approved_flyer_text, share_location, lat, lon,
          ARRAY(SELECT id FROM photos WHERE pet_id = pets.id AND retention_until > now() ORDER BY id) AS photos
        FROM pets WHERE id = $1 AND status = 'lost' AND retention_until > now()
          AND EXISTS (SELECT 1 FROM owners o WHERE o.id = pets.owner_id AND o.retention_until > now())`, [input.params.petId],
     );
     const pet = result.rows[0];
     if (!pet) throw new HttpError(404, "not_found", "Lost pet not found.");
-    return json(api.publicPet.response.parse(projectPublicPet(pet, pet.photos, pet.approved_flyer_text)));
+    return json(api.publicPet.response.parse(projectPublicPet(
+      { ...pet, exactLocation: pet.share_location ? { lat: Number(pet.lat), lon: Number(pet.lon) } : undefined },
+      pet.photos, pet.approved_flyer_text)));
   });
 
   const editThreshold = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
@@ -140,6 +143,20 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const pool = await deps.getPool();
     const result = await pool.query("UPDATE pets SET false_alert_rate = $3 WHERE id = $1 AND owner_id = $2 RETURNING id",
       [input.params.petId, owner.id, input.body.falseAlertRate]);
+    if (!result.rowCount) {
+      const existing = await pool.query("SELECT owner_id FROM pets WHERE id = $1", [input.params.petId]);
+      if (!existing.rowCount) throw new HttpError(404, "not_found", "Pet not found.");
+      throw new HttpError(403, "forbidden", "You do not own this pet.");
+    }
+    return json({ ok: true });
+  });
+
+  const setShareLocation = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
+    const input = api.setShareLocation.request.parse({ params: await context.params, query: {}, body: await bodyJson(request) });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    const result = await pool.query("UPDATE pets SET share_location = $3 WHERE id = $1 AND owner_id = $2 RETURNING id",
+      [input.params.petId, owner.id, input.body.shareLocation]);
     if (!result.rowCount) {
       const existing = await pool.query("SELECT owner_id FROM pets WHERE id = $1", [input.params.petId]);
       if (!existing.rowCount) throw new HttpError(404, "not_found", "Pet not found.");
@@ -245,5 +262,5 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json({ ok: true });
   });
 
-  return { listPets, ownerHq, publicPet, editThreshold, markFound, review, confirm, reject };
+  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, markFound, review, confirm, reject };
 }

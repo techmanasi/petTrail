@@ -88,6 +88,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(repeated.status).toBe(409);
   });
 
+  it("shows the exact location only after the owner chooses to share it", async () => {
+    const apiHandlers = handlers();
+    const petContext = () => ({ params: Promise.resolve({ petId }) });
+    const announced = async () => (await apiHandlers.publicPet(new Request("http://test"), petContext())).json();
+    expect(await announced()).not.toHaveProperty("exactLocation");
+    const put = (shareLocation: boolean) => apiHandlers.setShareLocation(ownerRequest("http://test", "PUT", { shareLocation }), petContext());
+    expect((await put(true)).status).toBe(200);
+    expect((await announced()).exactLocation).toEqual(original);
+    expect((await put(false)).status).toBe(200);
+    expect(await announced()).not.toHaveProperty("exactLocation");
+  });
+
   it("rejects without moving the zone and marks a pet reunited without extending retention twice", async () => {
     const apiHandlers = handlers();
     const rejected = await apiHandlers.reject(ownerRequest("http://test", "POST"), context());

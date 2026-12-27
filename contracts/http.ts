@@ -24,7 +24,7 @@ function intakeConsents(required: "lost_report" | "sighting_report") {
     `Consent for ${required} is required`);
 }
 const newPet = Pet.pick({ description: true, species: true, outdoorAccess: true, lastSeen: true, lastSeenAt: true })
-  .extend({ name: publicPetName, generalArea: publicGeneralArea, ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: intakeConsents("lost_report") });
+  .extend({ name: publicPetName, generalArea: publicGeneralArea, ownershipQuestion: nonempty, ownershipAnswer: nonempty, shareLocation: z.boolean().optional(), consents: intakeConsents("lost_report") });
 // Multipart fields: metadata is JSON text, file is a single binary part.
 // Validate decoded metadata and the File together before performing any writes.
 const sightingUpload = z.strictObject({
@@ -44,7 +44,7 @@ const review = z.strictObject({ id, petId: id, sighting: sightingView, score: pr
 const reviewPet = Pet.pick({ id: true, name: true, species: true, description: true, generalArea: true })
   .extend({ photoIds: z.array(id) });
 const diary = z.strictObject({ pet: Pet, candidates: z.array(review), radiusMetres: z.number().nonnegative().nullable(),
-  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep), latestDrafts: agentResult.shape.drafts });
+  center: point, confirmedTrail: z.array(point), steps: z.array(agentStep), latestDrafts: agentResult.shape.drafts, shareLocation: z.boolean().optional() });
 const message = z.strictObject({ id, sender: z.enum(["owner", "reporter"]), body: nonempty, createdAt: instant });
 const thread = z.strictObject({ id, messages: z.array(message), balance: balance.nullable() });
 const directoryEntry = z.strictObject({ id, label: nonempty, kind: z.enum(["clinic", "volunteer", "shelter"]), generalArea: nonempty });
@@ -89,6 +89,7 @@ export const api = {
   listPets: route("GET", "/api/matches/pets", "owner", empty, none, z.array(Pet), "none"),
   publicPet: route("GET", "/api/matches/share/:petId", "public", petParams, none, publicPet, "none"),
   editThreshold: route("PATCH", "/api/matches/pets/:petId", "petOwner", petParams, z.strictObject({ falseAlertRate: probability }), ok),
+  setShareLocation: route("PUT", "/api/matches/pets/:petId/location", "petOwner", petParams, z.strictObject({ shareLocation: z.boolean() }), ok),
   markFound: route("POST", "/api/matches/pets/:petId/found", "petOwner", petParams, none, ok, "none"),
   review: route("GET", "/api/matches/:candidateId", "petOwner", candidateParams, none,
     review.extend({ pet: reviewPet, ownershipQuestion: nonempty }), "none"),

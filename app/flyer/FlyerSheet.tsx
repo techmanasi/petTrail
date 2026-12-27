@@ -67,6 +67,9 @@ function FlyerCard({ pet, photoSrc, qrSrc, qrState, number }: FlyerSheetProps & 
         <div className="pt-flyer-area-block">
           <span className="pt-flyer-label">General area</span>
           <p className="pt-flyer-area">{pet.generalArea}</p>
+          {pet.exactLocation ? (
+            <span className="pt-flyer-label">{pet.exactLocation.lat.toFixed(5)}, {pet.exactLocation.lon.toFixed(5)}</span>
+          ) : null}
         </div>
         <div className="pt-flyer-qr">
           {qrState === "ready" && qrSrc ? (

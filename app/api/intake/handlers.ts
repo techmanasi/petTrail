@@ -138,11 +138,11 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
       await transaction.query("BEGIN");
       const result = await transaction.query(
         `INSERT INTO pets (owner_id, name, species, outdoor_access, description, last_seen_at, lat, lon, general_area,
-           ownership_question, ownership_answer_hash, retention_until)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${petColumns}`,
+           ownership_question, ownership_answer_hash, retention_until, share_location)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${petColumns}`,
         [owner.id, input.body.name, input.body.species, input.body.outdoorAccess, input.body.description,
           input.body.lastSeenAt, input.body.lastSeen.lat, input.body.lastSeen.lon, input.body.generalArea,
-          input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil],
+          input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil, input.body.shareLocation ?? false],
       );
       await insertConsents(transaction, { kind: "owner", id: owner.id, cookie: null }, input.body.consents, retentionUntil);
       // The account lasts as long as its pet, so the owner can still sign in to manage or remove it.

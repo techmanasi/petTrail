@@ -29,6 +29,7 @@ export interface LostFormValues {
   species: PetSpecies;
   outdoorAccess: OutdoorAccess;
   appearance?: Appearance;
+  shareLocation?: boolean;
   description: string;
   generalArea: string;
   lastSeenAtLocal: string;
@@ -160,6 +161,7 @@ export function buildCreatePetPayload(values: LostFormValues): CreatePetBody {
     description: composeDescription(values.appearance ?? EMPTY_APPEARANCE, values.description),
     generalArea: values.generalArea.trim(),
     lastSeen: coords.point,
+    shareLocation: values.shareLocation ?? false,
     lastSeenAt,
     ownershipQuestion: values.ownershipQuestion.trim(),
     ownershipAnswer: values.ownershipAnswer.trim(),
