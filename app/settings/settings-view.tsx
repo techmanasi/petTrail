@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AllowNotifications } from "@/app/_components/AllowNotifications";
 import { readApiError } from "@/app/_components/apiError";
 import type { AlertKind, AlertSettings, Pause } from "@/contracts/alerts";
 import { api } from "@/contracts/http";
@@ -52,6 +53,7 @@ export function SettingsView({ state, busy, error, onPause, onRetry }: {
         <p role="alert">Could not load your settings.</p>
         <SecondaryButton onClick={onRetry}>Try again</SecondaryButton>
       </>}
+      {state.status === "ready" && <AllowNotifications />}
       {state.status === "ready" && SECTIONS.map(([kind, title, detail]) => (
         <section key={kind} className="pt-stack" aria-labelledby={`alerts-${kind}`}>
           <h2 id={`alerts-${kind}`} className="pt-heading">{title}</h2>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/contracts/http";
+import { unsubscribeDevice } from "./pushDevice";
 
 const LINKS = [["/", "Home"], ["/lost", "Report lost"], ["/sighting", "Saw an animal"]] as const;
 
@@ -46,6 +47,8 @@ export function NavBar() {
 
   async function logOut() {
     setError("");
+    // A shared device must not keep showing this owner's alerts after log out.
+    await unsubscribeDevice().catch(() => {});
     const response = await fetch(api.signOut.path, { method: api.signOut.method }).catch(() => null);
     if (!response?.ok) {
       setError("Could not log out. Try again.");

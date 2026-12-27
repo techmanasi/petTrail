@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
+import { AllowNotifications } from "@/app/_components/AllowNotifications";
 import { LocationPicker } from "@/app/_components/LocationPicker";
 import { parseCoordinates } from "@/app/_components/locationHelpers";
 import { showFirstError } from "@/app/_components/showFirstError";
@@ -96,6 +97,7 @@ export function NearbyAlerts({ state }: { state: NearbyState }) {
             Turn off alerts
           </SecondaryButton>
         </> : <p style={{ margin: 0 }}>Alerts are off. You get none unless you turn them on.</p>}
+        <AllowNotifications />
         <Link className="pt-btn pt-btn-secondary" href="/settings">Pause alerts for a while</Link>
         {errors.request && <p role="alert" className="pt-field-error">{errors.request}</p>}
         <TextField label="Home area" value={area} maxLength={80} error={errors.area}

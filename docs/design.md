@@ -66,6 +66,7 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 | Message bubble | 2 px border; own messages yellow on the right, others white on the left |
 | Bottom navigation | On every screen: Home, Report lost, Saw an animal, Menu. The current item is inverted and underlined. Hidden in print |
 | Menu | Hamburger button in the bar: signed-in name, My account and pets, Settings, Log out; or Log in or sign up. Escape closes it |
+| Notifications card | On Owner HQ, Settings and Nearby alerts: what an alert is for, then "Allow notifications" or "Turn off on this device". The browser is asked only when the button is pressed |
 | Location picker | "Use my location" button, place search, small map where tapping drops a pin that can be dragged, chosen point in words, and coordinate fields as fallback |
 
 The status is always written in words as well as shown by colour.

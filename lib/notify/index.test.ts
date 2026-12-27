@@ -170,7 +170,7 @@ describe("N1 notify and share link", () => {
     );
     expect(webpush.sendNotification).toHaveBeenCalledTimes(2);
     const payload = JSON.parse(String((webpush.sendNotification.mock.calls[0] as unknown[])[1]));
-    expect(payload.url).toBe(`http://localhost:3100/share/${ids.pet}`);
+    expect(payload.url).toBe(`http://localhost:3100/match/${ids.candidate}`);
     expect(payload.title).toContain("Possible");
     expect(state.alerts[0][4]).toBe("candidate");
     expect(state.alerts[0][5]).toBe("delivered");

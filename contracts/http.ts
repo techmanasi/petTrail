@@ -109,6 +109,7 @@ export const api = {
   sendMessage: route("POST", "/api/relay/threads/:threadId", "threadMember", threadParams, z.strictObject({ body: nonempty }), thread),
   getBalance: route("GET", "/api/relay/balance", "reporter", empty, none, balance.nullable(), "none"),
   // N2 community adapters use N1 for push subscriptions.
+  pushKey: route("GET", "/community/api/push-key", "public", empty, none, z.strictObject({ publicKey: z.string().nullable() }), "none"),
   subscribe: route("POST", "/community/api/subscriptions", "owner", empty, subscription, identifier),
   unsubscribe: route("DELETE", "/community/api/subscriptions/:id", "owner", identifier, none, ok, "none"),
   optInNearby: route("PUT", "/community/api/home-area", "owner", empty, z.strictObject({ generalArea: nonempty, center: coarsePoint, consentId: id }), ok),

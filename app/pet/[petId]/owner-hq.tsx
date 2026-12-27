@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
 import { DiaryEntry, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
+import { AllowNotifications } from "@/app/_components/AllowNotifications";
 import { LOCATION_WARNING } from "@/app/_components/locationWarning";
 import { OwnerResource, requestOwner } from "../owner-resource";
 import { OwnerMessages } from "./owner-messages";
@@ -98,6 +99,7 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       <h2 className="pt-heading">Reunited</h2>
       <p style={{ margin: 0, fontWeight: 600 }}>{pet.name} is marked as found. The public share page and flyer are closed.</p>
     </section>}
+    {lost && <AllowNotifications />}
     <h2 className="pt-heading">Search area</h2>
     <SearchMap data={mapData} candidates={candidates} />
     <h2 className="pt-heading">Search diary</h2>

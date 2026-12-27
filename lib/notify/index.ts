@@ -238,7 +238,9 @@ export const notify: Notify = async (rawInput) => {
     if (isPaused) skipped += 1;
     const subscriptions = isPaused ? [] : byOwner.get(target.ownerId) ?? [];
     let targetDelivered = 0;
-    const url = await shareLink(target.petId);
+    const url = target.candidateId
+      ? `${baseUrl()}/match/${encodeURIComponent(target.candidateId)}`
+      : await shareLink(target.petId);
     const payload = JSON.stringify({
       kind: input.kind,
       title: target.title,
