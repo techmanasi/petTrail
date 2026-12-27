@@ -47,6 +47,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("foundation database", () => {
     expect((await tx.query("SELECT status FROM sightings WHERE id=$1", [other])).rows[0].status).toBe("confirmed");
   });
 
+  it("refuses duplicate alert rows for the same candidate or nearby owner and pet", async () => {
+    const owner = (await tx.query(`INSERT INTO owners (login, password_hash, retention_until)
+      VALUES (gen_random_uuid(), 'fixture', now()) RETURNING id`)).rows[0].id;
+    const pet = (await tx.query(`INSERT INTO pets (owner_id, name, species, description, last_seen_at,
+      lat, lon, general_area, ownership_question, ownership_answer_hash, retention_until)
+      VALUES ($1, 'Test', 'cat', 'Grey', now(), 0, 0, 'Test area', 'Mark?', 'fixture', now()) RETURNING id`,
+    [owner])).rows[0].id;
+    const sightingId = await sighting(pet);
+    const candidate = (await tx.query(`INSERT INTO match_candidates
+      (pet_id, sighting_id, method, score, rank, action, retention_until)
+      VALUES ($1, $2, 'photo', 1, 1, 'push', now()) RETURNING id`, [pet, sightingId])).rows[0].id;
+    await tx.query(`INSERT INTO alerts (owner_id, candidate_id, pet_id, kind, status, retention_until)
+      VALUES ($1, $2, $3, 'candidate', 'delivered', now())`, [owner, candidate, pet]);
+    await tx.query("SAVEPOINT duplicate_candidate_alert");
+    await expect(tx.query(`INSERT INTO alerts (owner_id, candidate_id, pet_id, kind, status, retention_until)
+      VALUES ($1, $2, $3, 'candidate', 'delivered', now())`, [owner, candidate, pet])).rejects.toThrow();
+    await tx.query("ROLLBACK TO SAVEPOINT duplicate_candidate_alert");
+
+    await tx.query(`INSERT INTO alerts (owner_id, candidate_id, pet_id, kind, status, retention_until)
+      VALUES ($1, NULL, $2, 'nearby', 'delivered', now())`, [owner, pet]);
+    await tx.query("SAVEPOINT duplicate_nearby_alert");
+    await expect(tx.query(`INSERT INTO alerts (owner_id, candidate_id, pet_id, kind, status, retention_until)
+      VALUES ($1, NULL, $2, 'nearby', 'delivered', now())`, [owner, pet])).rejects.toThrow();
+    await tx.query("ROLLBACK TO SAVEPOINT duplicate_nearby_alert");
+  });
+
   it("retains a guest-scoped receipt after deleting and resubmitting a sighting", async () => {
     const reportId = randomUUID();
     const id = await sighting();
