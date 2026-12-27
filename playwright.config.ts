@@ -9,7 +9,11 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 180_000,
   expect: { timeout: 30_000 },
-  use: { browserName: "chromium", baseURL, trace: "retain-on-failure" },
+  use: {
+    browserName: "chromium", baseURL, trace: "retain-on-failure",
+    // CI machines have no GPU; software WebGL lets the map draw.
+    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] },
+  },
   webServer: external || process.env.PLAYWRIGHT_COMPOSE === "1" ? undefined : {
     command: "npm run dev", url: baseURL,
     reuseExistingServer: !process.env.CI, env: { LLM_FAKE: "1" },
