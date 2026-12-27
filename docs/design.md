@@ -63,6 +63,7 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 | Diary entry | Mono time column, then numbered description and status, divided by a rule |
 | Agent step | Mono time, blue tool name, one plain sentence of result |
 | Message bubble | 2 px border; own messages yellow on the right, others white on the left |
+| Location picker | "Use my location" button, small map where tapping drops a pin, chosen point in words, and coordinate fields as fallback |
 
 The status is always written in words as well as shown by colour.
 
