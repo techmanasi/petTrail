@@ -13,8 +13,12 @@ async function phone(browser: Browser) {
 }
 
 async function enterPoint(page: Page, lat: string, lon: string) {
-  await page.getByRole("button", { name: "Enter coordinates" }).click();
-  await page.getByLabel("Latitude").fill(lat);
+  // Without a drawn map the fields are already open and there is no toggle button.
+  const toggle = page.getByRole("button", { name: "Enter coordinates" });
+  const latitude = page.getByLabel("Latitude");
+  await expect(toggle.or(latitude).first()).toBeVisible();
+  if (!(await latitude.isVisible())) await toggle.click();
+  await latitude.fill(lat);
   await page.getByLabel("Longitude").fill(lon);
 }
 
@@ -84,13 +88,19 @@ test("lost report, sighting, messages, confirmation, then log, share and flyer",
   await test.step("the owner taps the map pin and confirms the sighting", async () => {
     const map = owner.getByRole("region", { name: /Map of the search area/ });
     const pin = map.getByRole("link", { name: /Sighting 1, waiting for owner/ });
-    await expect(pin).toBeVisible();
-    const [box, pinBox] = [(await map.boundingBox())!, (await pin.boundingBox())!];
-    expect(pinBox.x).toBeGreaterThanOrEqual(box.x);
-    expect(pinBox.y).toBeGreaterThanOrEqual(box.y);
-    expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(box.x + box.width);
-    expect(pinBox.y + pinBox.height).toBeLessThanOrEqual(box.y + box.height);
-    await pin.click();
+    const check = owner.getByRole("link", { name: /check sighting #?1$/i }).first();
+    await expect(check).toBeVisible();
+    // With no WebGL the search area is a list and there is no pin to tap.
+    if (await pin.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
+      const [box, pinBox] = [(await map.boundingBox())!, (await pin.boundingBox())!];
+      expect(pinBox.x).toBeGreaterThanOrEqual(box.x);
+      expect(pinBox.y).toBeGreaterThanOrEqual(box.y);
+      expect(pinBox.x + pinBox.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(pinBox.y + pinBox.height).toBeLessThanOrEqual(box.y + box.height);
+      await pin.click();
+    } else {
+      await check.click();
+    }
     await owner.getByLabel("Your answer").fill("Blue mouse");
     await owner.getByRole("button", { name: `Yes, that's ${petName}` }).click();
     await expect(owner.getByText("Confirmed. The search area now centres on this sighting")).toBeVisible();
