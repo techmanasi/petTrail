@@ -12,6 +12,7 @@ import { OwnerResource, requestOwner } from "@/app/pet/owner-resource";
 import { usePhotoUrl } from "../photo-url";
 
 type ReviewData = ApiResponse<"review">;
+const SAVE_FAILED = "Could not save your decision. Try again.";
 
 export function MatchReview({ candidateId }: { candidateId: string }) {
   return (
@@ -22,6 +23,21 @@ export function MatchReview({ candidateId }: { candidateId: string }) {
 }
 
 type Phase = "form" | "confirming" | "rejecting" | "confirmed" | "rejected";
+
+/** Confirms the match; returns the message to show when it was not saved. */
+export async function confirmMatch(candidateId: string, answer: string): Promise<string | null> {
+  const response = await fetch(api.confirm.path.replace(":candidateId", encodeURIComponent(candidateId)), {
+    method: api.confirm.method, cache: "no-store",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }),
+  });
+  if (response.ok) {
+    api.confirm.response.parse(await response.json());
+    return null;
+  }
+  const failure = await response.json().catch(() => null);
+  return response.status === 403 && failure?.code === "ownership_check_failed"
+    ? "That answer does not match" : SAVE_FAILED;
+}
 
 export function ReviewView({ data }: { data: ReviewData }) {
   const { pet, sighting, ownershipQuestion, method, rank, score } = data;
@@ -39,10 +55,12 @@ export function ReviewView({ data }: { data: ReviewData }) {
     setError("");
     try {
       if (kind === "confirm") {
-        await requestOwner(api.confirm, data.id, {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answer }),
-        });
+        const failure = await confirmMatch(data.id, answer);
+        if (failure) {
+          setPhase("form");
+          setError(failure);
+          return;
+        }
         setPhase("confirmed");
       } else {
         await requestOwner(api.reject, data.id);
@@ -50,7 +68,7 @@ export function ReviewView({ data }: { data: ReviewData }) {
       }
     } catch {
       setPhase("form");
-      setError("Could not save your decision. Try again.");
+      setError(SAVE_FAILED);
     }
   }
 

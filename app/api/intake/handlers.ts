@@ -340,7 +340,7 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     }
     const response = api.reportSighting.response.parse({
       sightingId: metadata.reportId, threadId,
-      privateLink: created && identity.kind === "guest" && threadId ? `/api/relay/access?token=${encodeURIComponent(token)}` : null,
+      privateLink: created && identity.kind === "guest" && threadId ? `/sighting?token=${encodeURIComponent(token)}` : null,
       balance,
     });
     return setSessionCookie(json(response, created ? 201 : 200), identity.cookie);

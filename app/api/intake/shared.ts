@@ -218,16 +218,21 @@ export function tokenHashMatches(token: string, stored: string | undefined) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+/** Ownership answers match regardless of case and surrounding spaces. */
+function normaliseAnswer(answer: string) {
+  return answer.trim().toLowerCase();
+}
+
 export function hashAnswer(answer: string) {
   const salt = randomBytes(16);
-  const hash = scryptSync(answer.trim(), salt, 32);
+  const hash = scryptSync(normaliseAnswer(answer), salt, 32);
   return `${salt.toString("hex")}:${hash.toString("hex")}`;
 }
 
 export function verifyAnswer(answer: string, stored: string) {
   const [salt, expected] = stored.split(":");
   if (!salt || !expected) return false;
-  const actual = scryptSync(answer.trim(), Buffer.from(salt, "hex"), 32);
+  const actual = scryptSync(normaliseAnswer(answer), Buffer.from(salt, "hex"), 32);
   const expectedBytes = Buffer.from(expected, "hex");
   return actual.length === expectedBytes.length && timingSafeEqual(actual, expectedBytes);
 }

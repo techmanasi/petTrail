@@ -54,7 +54,8 @@ async function threadAccess(request: Request, pool: Pool, auth: RelayDependencie
   throw new HttpError(403, "forbidden", "You are not a member of this relay thread.");
 }
 
-async function threadResponse(pool: Pool, threadId: string) {
+// The balance is shown only to a viewer it limits, so an upgraded guest keeps the composer.
+async function threadResponse(pool: Pool, threadId: string, charged: boolean) {
   const thread = await loadThread(pool, threadId);
   if (!thread) throw new HttpError(404, "not_found", "Relay thread not found.");
   const messages = await pool.query(
@@ -62,7 +63,7 @@ async function threadResponse(pool: Pool, threadId: string) {
      WHERE thread_id = $1 AND retention_until > now() ORDER BY created_at, id`, [threadId],
   );
   let balance = null;
-  if (thread.guest_id) {
+  if (charged && thread.guest_id) {
     const result = await pool.query('SELECT remaining, reports_credited AS "reportsCredited" FROM message_balances WHERE guest_id = $1', [thread.guest_id]);
     balance = result.rows[0] ?? null;
   }
@@ -110,7 +111,7 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
     const input = api.readThread.request.parse({ params: await context.params, query: {}, body: undefined });
     const pool = await deps.getPool();
     const access = await threadAccess(request, pool, deps.auth, input.params.threadId);
-    return setSessionCookie(json(await threadResponse(pool, input.params.threadId)), access.cookie);
+    return setSessionCookie(json(await threadResponse(pool, input.params.threadId, access.charge)), access.cookie);
   });
 
   const sendMessage = async (request: Request, context: Params<{ threadId: string }>) => run(async () => {
@@ -124,7 +125,7 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
       await pool.query("INSERT INTO messages (thread_id, sender, body, retention_until) VALUES ($1, $2, $3, $4)",
         [input.params.threadId, access.sender, input.body.body, access.thread.retention_until]);
     }
-    return setSessionCookie(json(await threadResponse(pool, input.params.threadId), 201), access.cookie);
+    return setSessionCookie(json(await threadResponse(pool, input.params.threadId, access.charge), 201), access.cookie);
   });
 
   const getBalance = async (request: Request) => run(async () => {

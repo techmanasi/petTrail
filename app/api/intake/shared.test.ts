@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bodyJson, bodyMultipart, hashToken, HttpError, MAX_JSON_BODY_BYTES, MAX_MULTIPART_BODY_BYTES, tokenHashMatches,
+  bodyJson, bodyMultipart, hashAnswer, hashToken, HttpError, MAX_JSON_BODY_BYTES, MAX_MULTIPART_BODY_BYTES, tokenHashMatches, verifyAnswer,
 } from "./shared";
 
 const encoder = new TextEncoder();
@@ -83,5 +83,14 @@ describe("tokenHashMatches", () => {
     expect(tokenHashMatches("wrong fixture token", stored)).toBe(false);
     expect(tokenHashMatches("correct fixture token", "not-a-sha256-digest")).toBe(false);
     expect(tokenHashMatches("correct fixture token", undefined)).toBe(false);
+  });
+});
+
+describe("ownership answers", () => {
+  it("ignores case and surrounding spaces on both store and check", () => {
+    const stored = hashAnswer("  White Tail Tip ");
+    expect(verifyAnswer("white tail tip", stored)).toBe(true);
+    expect(verifyAnswer(" WHITE TAIL TIP  ", stored)).toBe(true);
+    expect(verifyAnswer("black tail tip", stored)).toBe(false);
   });
 });

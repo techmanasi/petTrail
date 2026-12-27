@@ -74,7 +74,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("relay HTTP database integration
 
     const ownerReply = await apiHandlers.sendMessage(messageRequest(null, "Owner can always reply", ownerId), context());
     expect(ownerReply.status).toBe(201);
-    expect((await ownerReply.json()).balance).toEqual({ remaining: 0, reportsCredited: 1 });
+    expect((await ownerReply.json()).balance).toBeNull();
     expect((await pool.query("SELECT sender FROM messages WHERE thread_id = $1 ORDER BY created_at, id", [threadId])).rows.map(row => row.sender)).toEqual(["reporter", "owner"]);
   });
 
@@ -91,7 +91,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("relay HTTP database integration
     const upgraded = await apiHandlers.sendMessage(messageRequest(null, "Signed-in reporter", secondOwnerId), context());
     expect(upgraded.status).toBe(201);
     const body = await upgraded.json();
-    expect(body.balance).toEqual({ remaining: 3, reportsCredited: 1 });
+    expect(body.balance).toBeNull();
+    expect((await pool.query("SELECT remaining FROM message_balances WHERE guest_id = $1", [guestId])).rows[0].remaining).toBe(3);
+    await pool.query("UPDATE message_balances SET remaining = 0 WHERE guest_id = $1", [guestId]);
+    const read = await apiHandlers.readThread(new Request("http://test", { headers: { "x-test-owner": secondOwnerId } }), context());
+    expect((await read.json()).balance).toBeNull();
     expect(body.messages[0]).toMatchObject({ sender: "reporter", body: "Signed-in reporter" });
   });
 

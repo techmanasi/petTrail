@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthDependencies } from "./shared";
+import { createRelayHandlers } from "@/app/api/relay/handlers";
 import { createIntakeHandlers } from "./handlers";
 import { photoPath } from "./photos";
 
@@ -292,6 +293,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     expect(dispatchMock).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Agent dispatch failed"), expect.any(Error));
     log.mockRestore();
+  });
+
+  it("gives a new guest reporter a private link to the sighting page whose token opens the thread", async () => {
+    const petId = await createPet();
+    const response = await dependencies().reportSighting(sightingRequest(randomUUID(), petId));
+    const { privateLink, threadId } = await response.json();
+    expect(privateLink).toMatch(/^\/sighting\?token=/);
+    const token = new URL(privateLink, "http://test").searchParams.get("token");
+    const opened = await createRelayHandlers({ getPool: async () => pool }).openThread(new Request("http://test/api/relay/access", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
+    }));
+    expect(await opened.json()).toEqual({ threadId });
   });
 
 });
