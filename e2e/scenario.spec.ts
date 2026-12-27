@@ -80,6 +80,8 @@ test("lost report, sighting, messages, confirmation, then log, share and flyer",
     await expect(owner.getByText("The cat is still by the benches.")).toBeVisible();
     await owner.getByLabel("Reply about sighting #1").fill("Thank you, coming now.");
     await owner.getByRole("button", { name: "Send reply" }).click();
+    // The box clears only after the reply is saved; its own text would match too early.
+    await expect(owner.getByLabel("Reply about sighting #1")).toHaveValue("");
     await expect(owner.getByText("Thank you, coming now.")).toBeVisible();
     await finder.getByRole("button", { name: "Check for replies" }).click();
     await expect(finder.getByText("Thank you, coming now.")).toBeVisible();
