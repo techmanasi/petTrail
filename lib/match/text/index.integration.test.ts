@@ -87,26 +87,30 @@ describe.skipIf(!databaseUrl)("text matching database", () => {
     )).rows[0].id as string;
   }
 
-  async function addSighting(token = "fixture") {
+  async function addSighting(token = "fixture", species: "cat" | null = "cat") {
     const id = (await pool.query(
       `INSERT INTO sightings
         (guest_id, description, attributes, lat, lon, general_area, seen_at, retention_until)
        VALUES ($1, $2, $3, 25.2, 55.3, $4, '2026-12-02T00:00:00Z', now() + interval '1 year')
        RETURNING id`,
-      [guestId, `Small black fixture cat ${token} white chest`, JSON.stringify({
-        species: "cat", colours: ["black", "white"], markings: [token, "white chest"], size: "small",
+      [guestId, `Small black fixture cat ${token} white chest`, species === null ? null : JSON.stringify({
+        species, colours: ["black", "white"], markings: [token, "white chest"], size: "small",
       }), `Test Park ${token}`],
     )).rows[0].id as string;
     sightingIds.push(id);
     return id;
   }
 
-  async function addPhoto(parent: { petId?: string; sightingId?: string }, embedding: number[] | null) {
+  async function addPhoto(
+    parent: { petId?: string; sightingId?: string },
+    embedding: number[] | null,
+    expired = false,
+  ) {
     await pool.query(
       `INSERT INTO photos (pet_id, sighting_id, storage_key, embedding, retention_until)
-       VALUES ($1, $2, $3, $4::vector, now() + interval '1 year')`,
+       VALUES ($1, $2, $3, $4::vector, now() + $5::interval)`,
       [parent.petId ?? null, parent.sightingId ?? null, `fixture/${randomUUID()}`,
-        embedding ? JSON.stringify(embedding) : null],
+        embedding ? JSON.stringify(embedding) : null, expired ? "-1 year" : "1 year"],
     );
   }
 
@@ -154,5 +158,165 @@ describe.skipIf(!databaseUrl)("text matching database", () => {
     expect(withoutPhoto[0]).toMatchObject({ method: "text", action: "queue", decision: "pending" });
     expect(withoutEmbedding[0]).toMatchObject({ method: "text", action: "queue", decision: "pending" });
     expect(await matchText({ sightingId, petId: photoPet })).toEqual([]);
+  });
+
+  it("removes stale pending candidates, reranks the top five, and preserves decided rows", async () => {
+    const token = randomUUID();
+    const petIds: string[] = [];
+    for (let index = 0; index < 7; index += 1) petIds.push(await addPet({ token }));
+    const sightingId = await addSighting(token);
+
+    const initial = await matchText({ sightingId });
+    expect(initial).toHaveLength(5);
+    const decidedPetId = initial[0].petId;
+    const stalePendingPetId = initial[1].petId;
+    const enteringPetIds = petIds.filter(petId => !initial.some(candidate => candidate.petId === petId));
+    expect(enteringPetIds).toHaveLength(2);
+    await pool.query(
+      "UPDATE match_candidates SET decision = 'rejected', decided_at = now() WHERE sighting_id = $1 AND pet_id = $2",
+      [sightingId, decidedPetId],
+    );
+    await pool.query("UPDATE pets SET status = 'found' WHERE id = $1", [stalePendingPetId]);
+
+    const rematched = await matchText({ sightingId });
+    expect(rematched.map(candidate => candidate.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(rematched.some(candidate => candidate.petId === decidedPetId)).toBe(false);
+    expect(rematched.some(candidate => candidate.petId === stalePendingPetId)).toBe(false);
+    expect(enteringPetIds.every(petId => rematched.some(candidate => candidate.petId === petId))).toBe(true);
+
+    const pending = await pool.query(
+      `SELECT pet_id AS "petId", rank FROM match_candidates
+       WHERE sighting_id = $1 AND method = 'text' AND decision = 'pending' ORDER BY rank`,
+      [sightingId],
+    );
+    expect(pending.rows).toHaveLength(5);
+    expect(pending.rows.map(candidate => candidate.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(pending.rows.some(candidate => candidate.petId === stalePendingPetId)).toBe(false);
+    expect((await pool.query(
+      "SELECT 1 FROM match_candidates WHERE sighting_id = $1 AND pet_id = $2",
+      [sightingId, stalePendingPetId],
+    )).rowCount).toBe(0);
+    const decided = await pool.query(
+      "SELECT method, decision FROM match_candidates WHERE sighting_id = $1 AND pet_id = $2",
+      [sightingId, decidedPetId],
+    );
+    expect(decided.rows).toEqual([{ method: "text", decision: "rejected" }]);
+  });
+
+  it("keeps one ranked top-five set during concurrent pet-scoped rechecks", async () => {
+    const token = randomUUID();
+    const petIds: string[] = [];
+    for (let index = 0; index < 7; index += 1) petIds.push(await addPet({ token }));
+    const sightingId = await addSighting(token);
+
+    await Promise.all(petIds.map(petId => matchText({ sightingId, petId })));
+    const stored = await pool.query(
+      `SELECT pet_id AS "petId", rank FROM match_candidates
+       WHERE sighting_id = $1 AND method = 'text' AND decision = 'pending' ORDER BY rank`,
+      [sightingId],
+    );
+    expect(stored.rows).toHaveLength(5);
+    expect(stored.rows.map(candidate => candidate.rank)).toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(stored.rows.map(candidate => candidate.petId)).size).toBe(5);
+  });
+
+  it("reranks the photo path when a pending candidate moves to text matching", async () => {
+    const token = randomUUID();
+    const petIds: string[] = [];
+    for (let index = 0; index < 3; index += 1) petIds.push(await addPet({ token }));
+    const sightingId = await addSighting(token);
+    for (const [index, petId] of petIds.entries()) {
+      await pool.query(
+        `INSERT INTO match_candidates
+          (pet_id, sighting_id, method, score, rank, action, retention_until)
+         VALUES ($1, $2, 'photo', $3, $4, 'push', now() + interval '1 year')`,
+        [petId, sightingId, 0.9 - index * 0.1, index + 1],
+      );
+    }
+
+    expect(await matchText({ sightingId, petId: petIds[1] })).toHaveLength(1);
+    const photo = await pool.query(
+      `SELECT pet_id AS "petId", rank FROM match_candidates
+       WHERE sighting_id = $1 AND method = 'photo' ORDER BY rank`,
+      [sightingId],
+    );
+    expect(photo.rows).toEqual([{ petId: petIds[0], rank: 1 }, { petId: petIds[2], rank: 2 }]);
+    const text = await pool.query(
+      "SELECT rank FROM match_candidates WHERE sighting_id = $1 AND pet_id = $2 AND method = 'text'",
+      [sightingId, petIds[1]],
+    );
+    expect(text.rows).toEqual([{ rank: 1 }]);
+  });
+
+  it.each(["confirmed", "rejected"] as const)("does not rewrite a %s candidate on re-match", async decision => {
+    const token = randomUUID();
+    const petId = await addPet({ token });
+    const sightingId = await addSighting(token);
+    expect(await matchText({ sightingId, petId })).toHaveLength(1);
+
+    await pool.query(
+      `UPDATE match_candidates
+       SET method = 'photo', action = 'push', score = 0.25, rank = 5, decision = $1, decided_at = now()
+       WHERE sighting_id = $2 AND pet_id = $3`,
+      [decision, sightingId, petId],
+    );
+    await pool.query("UPDATE pets SET retention_until = now() + interval '6 months' WHERE id = $1", [petId]);
+    const before = await pool.query(
+      `SELECT id, method, score, rank, action, decision, decided_at, retention_until
+       FROM match_candidates WHERE sighting_id = $1 AND pet_id = $2`,
+      [sightingId, petId],
+    );
+
+    expect(await matchText({ sightingId, petId })).toEqual([]);
+    const after = await pool.query(
+      `SELECT id, method, score, rank, action, decision, decided_at, retention_until
+       FROM match_candidates WHERE sighting_id = $1 AND pet_id = $2`,
+      [sightingId, petId],
+    );
+    expect(after.rows).toEqual(before.rows);
+    expect(after.rows[0]).toMatchObject({ method: "photo", action: "push", rank: 5, score: 0.25, decision });
+  });
+
+  it("ignores expired parents and treats expired photo embeddings as unusable", async () => {
+    const token = randomUUID();
+    const activePet = await addPet({ token });
+    const expiredPet = await addPet({ token });
+    const expiredGalleryPet = await addPet({ token });
+    const activeGalleryPet = await addPet({ token });
+    await addPhoto({ petId: expiredGalleryPet }, vector(0), true);
+    await addPhoto({ petId: activeGalleryPet }, vector(0));
+    await pool.query("UPDATE pets SET retention_until = now() - interval '1 day' WHERE id = $1", [expiredPet]);
+
+    const activeSighting = await addSighting(token);
+    const expiredSighting = await addSighting(token);
+    const activePhotoSighting = await addSighting(token);
+    const expiredPhotoSighting = await addSighting(token);
+    await addPhoto({ sightingId: activePhotoSighting }, vector(0));
+    await addPhoto({ sightingId: expiredPhotoSighting }, vector(0), true);
+    await pool.query("UPDATE sightings SET retention_until = now() - interval '1 day' WHERE id = $1", [expiredSighting]);
+
+    expect(await matchText({ sightingId: expiredSighting, petId: activePet })).toEqual([]);
+    expect(await matchText({ sightingId: activeSighting, petId: expiredPet })).toEqual([]);
+    const expiredGallery = await matchText({ sightingId: activePhotoSighting, petId: expiredGalleryPet });
+    const expiredSightingPhoto = await matchText({ sightingId: expiredPhotoSighting, petId: activeGalleryPet });
+    expect(expiredGallery).toHaveLength(1);
+    expect(expiredSightingPhoto).toHaveLength(1);
+    expect(expiredGallery[0]).toMatchObject({ method: "text", action: "queue", decision: "pending" });
+    expect(expiredSightingPhoto[0]).toMatchObject({ method: "text", action: "queue", decision: "pending" });
+    expect((await pool.query("SELECT 1 FROM match_candidates WHERE sighting_id = ANY($1::uuid[])", [
+      [activeSighting, expiredSighting],
+    ])).rowCount).toBe(0);
+  });
+
+  it("treats missing sighting species as neutral on the text path only", async () => {
+    const token = randomUUID();
+    const catId = await addPet({ token, species: "cat" });
+    const dogId = await addPet({ token, species: "dog" });
+    const sightingId = await addSighting(token, null);
+
+    const matches = await matchText({ sightingId });
+    expect(matches).toHaveLength(2);
+    expect(new Set(matches.map(candidate => candidate.petId))).toEqual(new Set([catId, dogId]));
+    expect(matches.every(candidate => candidate.method === "text" && candidate.action === "queue")).toBe(true);
   });
 });
