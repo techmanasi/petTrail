@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { communityHandlers } from "../../../default";
 
-export function POST(): never {
-  throw new NotImplemented("N2 contactDirectory");
-}
+export const POST = communityHandlers.contactDirectory;

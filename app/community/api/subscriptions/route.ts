@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { communityHandlers } from "../default";
 
-export function POST(): never {
-  throw new NotImplemented("N2 subscribe");
-}
+export const POST = communityHandlers.subscribe;

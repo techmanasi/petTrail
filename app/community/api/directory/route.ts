@@ -1,5 +1,3 @@
-import { NotImplemented } from "@/contracts/stub";
+import { communityHandlers } from "../default";
 
-export function GET(): never {
-  throw new NotImplemented("N2 directory");
-}
+export const GET = communityHandlers.directory;
