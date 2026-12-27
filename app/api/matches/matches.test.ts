@@ -125,6 +125,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(await chosen()).toBe(false);
   });
 
+  it("lists pets lost or sighted near a point, without coordinates, and drops rejected sightings", async () => {
+    const apiHandlers = handlers();
+    const near = async (center: { lat: number; lon: number }) => (await (await apiHandlers.nearMe(new Request("http://test", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ center }),
+    }))).json()) as { pet: { id: string }; lostNear: boolean; sightings: unknown[] }[];
+    const at = (await pool.query("SELECT lat, lon FROM sightings WHERE id = (SELECT sighting_id FROM match_candidates WHERE pet_id = $1 LIMIT 1)", [petId])).rows[0];
+    await pool.query("UPDATE sightings SET reported_pet_id = $1, seen_at = now(), retention_until = now() + interval '1 day' WHERE id = (SELECT sighting_id FROM match_candidates WHERE pet_id = $1 LIMIT 1)", [petId]);
+    const here = { lat: Number(at.lat), lon: Number(at.lon) };
+    const found = (await near(here)).find(item => item.pet.id === petId)!;
+    expect(found.sightings).toHaveLength(1);
+    expect(JSON.stringify(found.sightings)).not.toMatch(/lat|lon|description/);
+    expect((await near({ lat: -40, lon: 170 })).some(item => item.pet.id === petId)).toBe(false);
+    await apiHandlers.reject(ownerRequest("http://test", "POST"), context());
+    expect((await near(here)).find(item => item.pet.id === petId)?.sightings ?? []).toHaveLength(0);
+  });
+
   it("rejects without moving the zone and marks a pet reunited without extending retention twice", async () => {
     const apiHandlers = handlers();
     const rejected = await apiHandlers.reject(ownerRequest("http://test", "POST"), context());

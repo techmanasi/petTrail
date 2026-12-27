@@ -89,3 +89,7 @@ A report sent from "Saw an animal" on the home page names no pet: it can still b
 - **QR codes** hold the address the flyer page was opened at, so a phone cannot open one made on `localhost`.
 - **`NEXT_PUBLIC_MAP_CENTER`** is not passed into the Docker image build; the container uses the default city.
 - The AWS deployment in `docs/poc-plan.md` is not part of this repository yet.
+
+## Test community data
+
+With the app running, `npm run seed:community` adds three invented owners with four lost pets and three volunteers with sightings (all passwords `demo-pass-123`). Local use only.
