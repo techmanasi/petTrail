@@ -4,8 +4,8 @@ import { api } from "@/contracts/http";
 import { currentOwner, getOrCreateGuest } from "@/lib/auth";
 import { sendGuestMessage } from "./index";
 import {
-  bodyJson, getDefaultPool, hashToken, HttpError, iso, json, Params, reporter, run, setSessionCookie, type AuthDependencies,
-  type Reporter,
+  bodyJson, getDefaultPool, hashToken, HttpError, iso, json, Params, reporter, run, setSessionCookie, tokenHashMatches,
+  type AuthDependencies, type Reporter,
 } from "../intake/shared";
 
 type RelayDependencies = {
@@ -26,9 +26,9 @@ function relayCookie(request: Request) {
 
 async function loadThread(pool: Pool, threadId: string) {
   const result = await pool.query(
-    `SELECT id, recipient_id, guest_id, reporter_id, sighting_id, retention_until,
+    `SELECT id, recipient_id, guest_id, reporter_id, sighting_id, retention_until, private_token_hash,
        (SELECT owner_id FROM guests WHERE guests.id = relay_threads.guest_id) AS upgraded_owner_id
-     FROM relay_threads WHERE id = $1`, [threadId],
+     FROM relay_threads WHERE id = $1 AND retention_until > now()`, [threadId],
   );
   return result.rows[0] ?? null;
 }
@@ -42,7 +42,7 @@ async function threadAccess(request: Request, pool: Pool, auth: RelayDependencie
     return { thread, sender: "reporter", guestId: thread.guest_id, charge: false, cookie: null };
   }
   const token = relayCookie(request);
-  if (token && hashToken(token) === (await pool.query("SELECT private_token_hash FROM relay_threads WHERE id = $1", [threadId])).rows[0]?.private_token_hash) {
+  if (token && tokenHashMatches(token, thread.private_token_hash)) {
     if (!thread.guest_id) throw new HttpError(403, "forbidden", "This private link is not a guest reporter link.");
     return { thread, sender: "reporter", guestId: thread.guest_id, charge: true, cookie: null };
   }
@@ -54,14 +54,16 @@ async function threadAccess(request: Request, pool: Pool, auth: RelayDependencie
   throw new HttpError(403, "forbidden", "You are not a member of this relay thread.");
 }
 
-async function threadResponse(pool: Pool, threadId: string) {
+// The balance is shown only to a viewer it limits, so an upgraded guest keeps the composer.
+async function threadResponse(pool: Pool, threadId: string, charged: boolean) {
   const thread = await loadThread(pool, threadId);
   if (!thread) throw new HttpError(404, "not_found", "Relay thread not found.");
   const messages = await pool.query(
-    'SELECT id, sender, body, created_at AS "createdAt" FROM messages WHERE thread_id = $1 ORDER BY created_at, id', [threadId],
+    `SELECT id, sender, body, created_at AS "createdAt" FROM messages
+     WHERE thread_id = $1 AND retention_until > now() ORDER BY created_at, id`, [threadId],
   );
   let balance = null;
-  if (thread.guest_id) {
+  if (charged && thread.guest_id) {
     const result = await pool.query('SELECT remaining, reports_credited AS "reportsCredited" FROM message_balances WHERE guest_id = $1', [thread.guest_id]);
     balance = result.rows[0] ?? null;
   }
@@ -77,7 +79,10 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
   const openThread = async (request: Request) => run(async () => {
     const input = api.openThread.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
     const pool = await deps.getPool();
-    const result = await pool.query("SELECT id, guest_id, retention_until FROM relay_threads WHERE private_token_hash = $1", [hashToken(input.body.token)]);
+    const result = await pool.query(
+      "SELECT id, guest_id, retention_until FROM relay_threads WHERE private_token_hash = $1 AND retention_until > now()",
+      [hashToken(input.body.token)],
+    );
     const thread = result.rows[0];
     if (!thread || !thread.guest_id) throw new HttpError(403, "invalid_private_link", "This private link is not valid.");
     const response = json(api.openThread.response.parse({ threadId: thread.id }));
@@ -95,7 +100,8 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
     const result = await pool.query(
       `SELECT t.id AS "threadId", t.sighting_id AS "sightingId" FROM relay_threads t
        LEFT JOIN guests g ON g.id = t.guest_id
-       WHERE t.guest_id = $1 OR t.reporter_id = $1 OR t.recipient_id = $1 OR g.owner_id = $1
+       WHERE t.retention_until > now() AND
+         (t.guest_id = $1 OR t.reporter_id = $1 OR t.recipient_id = $1 OR g.owner_id = $1)
        ORDER BY t.id`, [identity.id],
     );
     return setSessionCookie(json(api.listThreads.response.parse(result.rows)), identity.cookie);
@@ -105,7 +111,7 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
     const input = api.readThread.request.parse({ params: await context.params, query: {}, body: undefined });
     const pool = await deps.getPool();
     const access = await threadAccess(request, pool, deps.auth, input.params.threadId);
-    return setSessionCookie(json(await threadResponse(pool, input.params.threadId)), access.cookie);
+    return setSessionCookie(json(await threadResponse(pool, input.params.threadId, access.charge)), access.cookie);
   });
 
   const sendMessage = async (request: Request, context: Params<{ threadId: string }>) => run(async () => {
@@ -119,7 +125,7 @@ export function createRelayHandlers(overrides: Partial<Omit<RelayDependencies, "
       await pool.query("INSERT INTO messages (thread_id, sender, body, retention_until) VALUES ($1, $2, $3, $4)",
         [input.params.threadId, access.sender, input.body.body, access.thread.retention_until]);
     }
-    return setSessionCookie(json(await threadResponse(pool, input.params.threadId), 201), access.cookie);
+    return setSessionCookie(json(await threadResponse(pool, input.params.threadId, access.charge), 201), access.cookie);
   });
 
   const getBalance = async (request: Request) => run(async () => {

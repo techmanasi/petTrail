@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type ApiResponse } from "@/contracts/http";
 import { requestOwner } from "@/app/pet/owner-resource";
-import { MatchReview, ReviewView } from "./match-review";
+import { confirmMatch, MatchReview, ReviewView } from "./match-review";
 
 const REVIEW: ApiResponse<"review"> = {
   id: "00000000-0000-4000-8000-0000000000aa",
@@ -64,7 +64,8 @@ describe("Match review (U4)", () => {
     expect(html).toContain("Yes, that&#x27;s Pip");
     expect(html).toContain("Not my cat");
     expect(html).toContain("82% similar");
-    expect(html).toContain("rank 1 of 5");
+    expect(html).toContain("rank 1");
+    expect(html).not.toContain("of 5");
     expect(html).toContain("point rounded until you confirm");
   });
 
@@ -100,6 +101,17 @@ describe("Match review (U4)", () => {
     expect(path).toBe("/api/matches/00000000-0000-4000-8000-0000000000aa/confirm");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({ answer: "Yes, the white tail tip is hers." });
+  });
+
+  it("says the answer does not match only for a failed ownership check", async () => {
+    const reply = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })));
+    reply(403, { code: "ownership_check_failed", message: "The ownership answer is not correct." });
+    expect(await confirmMatch(REVIEW.id, "wrong")).toBe("That answer does not match");
+    reply(403, { code: "forbidden", message: "You do not own this pet." });
+    expect(await confirmMatch(REVIEW.id, "wrong")).toBe("Could not save your decision. Try again.");
+    reply(200, CONFIRMED);
+    expect(await confirmMatch(REVIEW.id, "right")).toBeNull();
   });
 
   it("sends reject as the contract declares: POST with no body", async () => {
