@@ -1,0 +1,106 @@
+name: CI
+
+on: [push, pull_request]
+
+# Model calls are stubbed everywhere (contracts/llm.ts); no secrets are needed.
+env:
+  LLM_FAKE: "1"
+
+jobs:
+  checks:
+    name: Lint, typecheck, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  tests:
+    name: Unit and database tests
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: pettrail
+          POSTGRES_USER: pettrail
+          POSTGRES_PASSWORD: pettrail_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U pettrail -d pettrail"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Synthetic credentials, copied from the committed .env.example. Not secrets.
+      DATABASE_URL: postgresql://pettrail:pettrail_test@127.0.0.1:5432/pettrail
+      TEST_DATABASE_URL: postgresql://pettrail:pettrail_test@127.0.0.1:5432/pettrail
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The service database starts empty, so this also proves migrations apply
+      # from scratch before the database tests run against it.
+      - run: npm run db:migrate
+      # With TEST_DATABASE_URL set, the describe.skipIf database tests run
+      # instead of being skipped (db/foundation.test.ts and later database tests).
+      - run: npm test
+
+  embed:
+    name: Embedding service tests (model-independent)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/embed/requirements.txt
+      - run: pip install -r services/embed/requirements.txt
+      # The ONNX model file is never in the repository. services/embed/conftest.py
+      # skips the tests that need it and still runs the request-validation tests
+      # that do not touch the model.
+      - run: python -m pytest services/embed -ra
+
+  e2e:
+    name: Playwright scenario
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: pettrail
+          POSTGRES_USER: pettrail
+          POSTGRES_PASSWORD: pettrail_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U pettrail -d pettrail"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Synthetic credentials, copied from the committed .env.example. Not secrets.
+      DATABASE_URL: postgresql://pettrail:pettrail_test@127.0.0.1:5432/pettrail
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate
+      # No embedding service runs here; the scenario does not need one.
+      # playwright.config.ts builds and starts the app with LLM_FAKE=1 itself.
+      - run: npm run e2e

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000021",
+    "reporter": {
+      "kind": "guest",
+      "id": "00000000-0000-4000-8000-000000000031"
+    },
+    "reportedPetId": null,
+    "description": "Saw a grey cat near the sign.",
+    "attributes": {
+      "species": "cat",
+      "colours": [
+        "grey"
+      ],
+      "markings": [
+        "white tail tip"
+      ],
+      "size": "small"
+    },
+    "location": {
+      "lat": 12.34,
+      "lon": 45.67
+    },
+    "seenAt": "2026-12-26T09:00:00Z",
+    "generalArea": "Paper Park",
+    "status": "unlisted",
+    "retentionUntil": "2027-01-31T00:00:00Z"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000022",
+    "reporter": {
+      "kind": "guest",
+      "id": "00000000-0000-4000-8000-000000000032"
+    },
+    "reportedPetId": null,
+    "description": "Saw a tan dog near the sign.",
+    "attributes": {
+      "species": "dog",
+      "colours": [
+        "tan"
+      ],
+      "markings": [
+        "white chest"
+      ],
+      "size": "medium"
+    },
+    "location": {
+      "lat": 12.32,
+      "lon": 45.69
+    },
+    "seenAt": "2026-12-26T09:00:00Z",
+    "generalArea": "Lantern Square",
+    "status": "unlisted",
+    "retentionUntil": "2027-01-31T00:00:00Z"
+  }
+]

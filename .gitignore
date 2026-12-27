@@ -9,3 +9,13 @@ spikes/lambda_embed/response.json
 .env
 .env.*
 !.env.example
+
+node_modules/
+# Uploaded and seeded photos (PHOTO_STORAGE_DIR default).
+/data/
+.next/
+*.tsbuildinfo
+playwright-report/
+test-results/
+coverage/
+graft/.cache/

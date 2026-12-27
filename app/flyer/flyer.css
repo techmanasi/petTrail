@@ -1,0 +1,323 @@
+.pt-flyer-note {
+  margin: 0;
+}
+
+.pt-error-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pt-error-block .pt-field-error {
+  margin: 0;
+  width: 100%;
+}
+
+.pt-flyer-preview {
+  width: 100%;
+  container-type: inline-size;
+}
+
+.pt-flyer-sheet {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  overflow: hidden;
+  border: var(--border-width) solid var(--ink);
+  background-color: var(--flyer);
+  color: var(--ink);
+  font-family: var(--type-body);
+  font-size: 3.35cqw;
+  line-height: 1.2;
+}
+
+.pt-flyer {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.5em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24em;
+  background-color: var(--flyer);
+  color: var(--ink);
+}
+
+.pt-flyer > * {
+  flex-shrink: 0;
+}
+
+.pt-flyer-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.04em;
+}
+
+.pt-flyer-kicker {
+  margin: 0;
+  font-family: var(--type-display);
+  font-weight: 900;
+  font-size: 1.2em;
+  line-height: 0.92;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.pt-flyer-name {
+  margin: 0;
+  font-family: var(--type-display);
+  font-weight: 900;
+  font-size: 1.8em;
+  line-height: 0.9;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* The photo takes whatever height the text and QR code leave, at full width. */
+.pt-flyer > .pt-flyer-media {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24em;
+  min-height: 0;
+}
+
+.pt-flyer-photo.pt-photo-slot {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+}
+
+.pt-flyer-photo.pt-photo-slot .pt-photo-slot-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+/* Absolute, so a tall photo cannot push the QR code off the flyer. */
+.pt-flyer-photo .pt-photo-slot-img {
+  position: absolute;
+  inset: 0;
+}
+
+.pt-flyer-photo .pt-photo-slot-bar {
+  display: none;
+}
+
+.pt-flyer-desc {
+  margin: 0;
+  font-family: var(--type-body);
+  font-weight: 600;
+  font-size: 0.7em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pt-flyer-desc-large {
+  margin: 0;
+  font-family: var(--type-display);
+  font-weight: 900;
+  font-size: 1.5em;
+  line-height: 0.92;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.pt-flyer-approved {
+  margin: 0;
+  font-family: var(--type-body);
+  font-size: 0.52em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pt-flyer-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.4em;
+  min-height: 0;
+}
+
+.pt-flyer-area-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  min-width: 0;
+}
+
+.pt-flyer-label {
+  font-family: var(--type-data);
+  font-weight: 600;
+  font-size: 0.46em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pt-flyer-area {
+  margin: 0;
+  font-family: var(--type-display);
+  font-weight: 900;
+  font-size: 1.1em;
+  line-height: 0.95;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.pt-flyer-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.16em;
+  flex: 0 0 auto;
+}
+
+.pt-flyer-qr-img {
+  display: block;
+  width: 4.6em;
+  height: 4.6em;
+  padding: 0.1em;
+  border: var(--border-width) solid var(--ink);
+  background-color: var(--field);
+}
+
+.pt-flyer-qr-msg {
+  margin: 0;
+  width: 4.6em;
+  min-height: 4.6em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2em;
+  border: 1px dashed var(--ink);
+  font-family: var(--type-data);
+  font-size: 0.45em;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.pt-flyer-qr-caption {
+  font-family: var(--type-data);
+  font-size: 0.42em;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.pt-cut {
+  position: absolute;
+  pointer-events: none;
+}
+
+.pt-cut-vertical {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 1px dashed var(--ink);
+}
+
+.pt-cut-horizontal {
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px dashed var(--ink);
+}
+
+.pt-scissors {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.9em;
+  height: 0.9em;
+  color: var(--ink);
+  background-color: var(--flyer);
+  pointer-events: none;
+}
+
+.pt-scissors svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pt-scissors-top {
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, 0);
+}
+
+.pt-scissors-left {
+  left: 0;
+  top: 50%;
+  transform: translate(0, -50%);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--paper);
+  }
+
+  .pt-screen.pt-flyer-screen {
+    width: 210mm;
+    max-width: none;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    display: block;
+    background-color: var(--paper);
+  }
+
+  .pt-flyer-screen .pt-screen-header,
+  .pt-flyer-screen .pt-screen-action,
+  .pt-no-print {
+    display: none !important;
+  }
+
+  .pt-flyer-screen .pt-screen-main {
+    display: block;
+    min-height: 0;
+  }
+
+  .pt-flyer-screen .pt-screen-body {
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    display: block;
+  }
+
+  .pt-flyer-preview {
+    width: 210mm;
+    container-type: normal;
+  }
+
+  .pt-flyer-sheet {
+    width: 210mm;
+    height: 297mm;
+    aspect-ratio: auto;
+    border: 0;
+    font-size: 7mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pt-flyer-sheet,
+  .pt-flyer-sheet * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
