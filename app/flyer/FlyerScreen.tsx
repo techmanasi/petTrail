@@ -150,7 +150,8 @@ export function FlyerScreen({ petId }: { petId: string }) {
         />
       }
       action={
-        pet ? (
+        <>
+        {pet ? (
           <>
             <PrimaryButton fullWidth onClick={() => window.print()} disabled={!printReady}>
               Print A4 flyer
@@ -159,7 +160,11 @@ export function FlyerScreen({ petId }: { petId: string }) {
               {printReady ? "Use A4 paper, 100% scale, no margins." : "Preparing the print sheet…"}
             </p>
           </>
-        ) : undefined
+        ) : null}
+          <a className="pt-btn pt-btn-secondary pt-btn-full" href={`/pet/${petId}`}>
+            Back to Owner HQ
+          </a>
+        </>
       }
     >
       {state.status === "loading" ? (

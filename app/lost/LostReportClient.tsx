@@ -15,6 +15,7 @@ import {
   SecondaryButton,
   TextField,
 } from "@/ui";
+import { showFirstError } from "@/app/_components/showFirstError";
 import {
   buildCreatePetPayload,
   buildPetPhotoFormData,
@@ -98,6 +99,7 @@ function ConsentCheckbox({
     <div className="pt-stack" style={{ gap: "6px" }}>
       <label
         htmlFor={id}
+        className="pt-consent"
         style={{
           position: "relative",
           display: "flex",
@@ -521,6 +523,7 @@ export function LostReportClient() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setSubmitError(null);
     setPhotoError(null);
     setPhotoStatus(null);
@@ -533,6 +536,7 @@ export function LostReportClient() {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setSubmitError("Check the highlighted fields before saving.");
+      showFirstError(form);
       return;
     }
 
@@ -617,7 +621,7 @@ export function LostReportClient() {
         action={
           <>
             <Link
-              href={`/pet?petId=${encodeURIComponent(activePet.id)}`}
+              href={`/pet/${encodeURIComponent(activePet.id)}`}
               className="pt-btn pt-btn-primary pt-btn-full"
             >
               Open Owner HQ
