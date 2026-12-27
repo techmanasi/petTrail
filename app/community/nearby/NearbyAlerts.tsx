@@ -96,6 +96,7 @@ export function NearbyAlerts({ state }: { state: NearbyState }) {
             Turn off alerts
           </SecondaryButton>
         </> : <p style={{ margin: 0 }}>Alerts are off. You get none unless you turn them on.</p>}
+        <Link className="pt-btn pt-btn-secondary" href="/settings">Pause alerts for a while</Link>
         {errors.request && <p role="alert" className="pt-field-error">{errors.request}</p>}
         <TextField label="Home area" value={area} maxLength={80} error={errors.area}
           hint="A neighbourhood, not a street address." onChange={event => setArea(event.currentTarget.value)} />

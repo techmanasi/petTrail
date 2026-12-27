@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   petRow: null as Record<string, unknown> | null,
   homes: [] as Array<Record<string, unknown>>,
   subscriptions: [] as Array<Record<string, unknown>>,
+  paused: [] as Array<{ column: string; id: string }>,
 }));
 
 const webpush = vi.hoisted(() => ({
@@ -39,6 +40,10 @@ vi.mock("@/lib/db/client", () => {
     }
     if (/FROM home_areas/.test(sql)) return { rows: state.homes, rowCount: state.homes.length };
     if (/FROM push_subscriptions/.test(sql)) return { rows: state.subscriptions, rowCount: state.subscriptions.length };
+    if (/^SELECT id FROM owners/.test(sql)) {
+      const rows = state.paused.filter(entry => sql.includes(entry.column)).map(entry => ({ id: entry.id }));
+      return { rows, rowCount: rows.length };
+    }
     if (/^INSERT INTO alerts/.test(sql)) {
       state.alerts.push(values ?? []);
       return { rows: [], rowCount: 1 };
@@ -69,6 +74,7 @@ describe("N1 notify and share link", () => {
   beforeEach(() => {
     state.queries = [];
     state.alerts = [];
+    state.paused = [];
     state.candidateRow = {
       candidateId: ids.candidate, petId: ids.pet, ownerId: ids.owner, name: "Pip",
       species: "cat", generalArea: "Paper Park", action: "push", method: "photo",
@@ -101,6 +107,20 @@ describe("N1 notify and share link", () => {
     expect(await shareLink(ids.pet)).toBe(`http://localhost:3100/share/${ids.pet}`);
     process.env.APP_URL = "https://pettrail.example/";
     expect(await shareLink(ids.pet)).toBe(`https://pettrail.example/share/${ids.pet}`);
+  });
+
+  it("drops an alert for an owner who paused that kind, and only that kind", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public-test-key";
+    process.env.VAPID_PRIVATE_KEY = "private-test-key";
+    state.paused = [{ column: "nearby_alerts_paused_until", id: ids.owner }];
+    expect(await notify({ kind: "candidate", candidateId: ids.candidate })).toEqual({ delivered: 1, skipped: 0 });
+
+    state.alerts = [];
+    webpush.sendNotification.mockClear();
+    state.paused = [{ column: "sighting_alerts_paused_until", id: ids.owner }];
+    expect(await notify({ kind: "candidate", candidateId: ids.candidate })).toEqual({ delivered: 0, skipped: 1 });
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(state.alerts[0][5]).toBe("paused");
   });
 
   it("never pushes a text-only or queued candidate", async () => {

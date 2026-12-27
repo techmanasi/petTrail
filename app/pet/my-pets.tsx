@@ -105,6 +105,7 @@ export function MyPetsView({ state, onChanged }: { state: MyPetsState; onChanged
             {pet.name} · {pet.status}
           </Link>
         ))}
+        <Link className="pt-btn pt-btn-secondary" href="/settings">Alert settings</Link>
         <SecondaryButton disabled={busy} onClick={() => void post(api.signOut.path)}>Log out</SecondaryButton>
         {error && <p role="alert" className="pt-field-error">{error}</p>}
       </>}

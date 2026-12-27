@@ -1,5 +1,6 @@
 "use client";
 
+import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -675,6 +676,7 @@ export function LostReportClient() {
           <p className="pt-data" style={{ margin: 0 }}>
             Adding photos later automatically re-checks earlier sightings.
           </p>
+          <TermsNote />
           <div className="pt-grid-3">
             {PHOTO_SLOTS.map(({ key, label }) => {
               const slot = slots[key];
@@ -1139,7 +1141,7 @@ export function LostReportClient() {
         <ConsentCheckbox
           id="consent-lost-report"
           checked={values.consentLostReport}
-          label="I agree to publish this lost pet report (notice v1)."
+          label="I agree to publish this lost pet report and accept the terms (notice v2)."
           detail="Required. Shared with PetTrail community for matching. Test data only."
           error={fieldErrors.consentLostReport}
           onChange={(next) => {
@@ -1147,10 +1149,11 @@ export function LostReportClient() {
             setFieldErrors((prev) => ({ ...prev, consentLostReport: undefined }));
           }}
         />
+        <TermsNote />
         <ConsentCheckbox
           id="consent-lost-model"
           checked={values.consentModelProcessing}
-          label="I agree to automated photo and text extraction (notice v1)."
+          label="I agree to automated photo and text extraction (notice v2)."
           detail="Optional. Helps match possible sightings by appearance. Test data only."
           onChange={(next) =>
             setValues((prev) => ({ ...prev, consentModelProcessing: next }))

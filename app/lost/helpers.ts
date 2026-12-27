@@ -13,7 +13,7 @@ export type CreatePetBody = ApiRequest<"createPet">["body"];
 export type PetSpecies = Pet["species"];
 export type OutdoorAccess = Pet["outdoorAccess"];
 
-export const LOST_NOTICE_VERSION = "1";
+export const LOST_NOTICE_VERSION = "2";
 export const PHOTO_SLOTS = [
   { key: "face", label: "Face" },
   { key: "side", label: "Side" },

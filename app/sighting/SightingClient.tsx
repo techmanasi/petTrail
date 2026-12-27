@@ -1,5 +1,6 @@
 "use client";
 
+import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -1043,7 +1044,7 @@ export function SightingClient() {
         <ConsentCheckbox
           id="consent-sighting-report"
           checked={values.consentSightingReport}
-          label="I agree to submit this sighting report (notice v1)."
+          label="I agree to submit this sighting report and accept the terms (notice v2)."
           detail="Required. Sets a first-party guest cookie to track message allowance and replies. Test data only."
           error={fieldErrors.consentSightingReport}
           onChange={(next) => {
@@ -1051,10 +1052,11 @@ export function SightingClient() {
             setFieldErrors((prev) => ({ ...prev, consentSightingReport: undefined }));
           }}
         />
+        <TermsNote />
         <ConsentCheckbox
           id="consent-sighting-model"
           checked={values.consentModelProcessing}
-          label="I agree to automated photo and text extraction (notice v1)."
+          label="I agree to automated photo and text extraction (notice v2)."
           detail="Optional. Helps match possible lost pets by appearance. Test data only."
           onChange={(next) =>
             setValues((prev) => ({ ...prev, consentModelProcessing: next }))

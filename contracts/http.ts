@@ -9,6 +9,7 @@ import { subscription } from "./notify";
 import { publicPet } from "./public-pet";
 import { publicGeneralArea, publicPetName } from "./public-text";
 import { agentResult, agentStep } from "./agent";
+import { alertSettings, setPause } from "./alerts";
 
 const none = z.undefined();
 const empty = z.strictObject({});
@@ -74,6 +75,8 @@ export const api = {
     z.strictObject({ sightingId: id, threadId: id.nullable(), privateLink: nonempty.nullable(), balance: balance.nullable() }), "multipart/form-data"),
   deleteSighting: route("DELETE", "/api/intake/sightings/:sightingId", "reporter", sightingParams, none, ok, "none"),
   deletePhoto: route("DELETE", "/api/intake/photos/:photoId", "reporter", photoParams, none, ok, "none"),
+  getAlertSettings: route("GET", "/api/intake/alerts", "owner", empty, none, alertSettings, "none"),
+  setAlertPause: route("PUT", "/api/intake/alerts", "owner", empty, setPause, alertSettings),
   // Successful response is sanitized image bytes, with the corresponding image Content-Type.
   readPhoto: route("GET", "/api/intake/photos/:photoId", "photoViewer", photoParams, none, z.instanceof(Blob), "none"),
   extract: route("POST", "/api/intake/extract", "reporter", empty, extractionRequest, extractionResult),

@@ -12,7 +12,7 @@ export type GuestBalance = ApiResponse<"getBalance">;
 export type PublicPet = ApiResponse<"publicPet">;
 export type SightingConsent = ApiRequest<"reportSighting">["body"]["metadata"]["consents"][number];
 
-export const SIGHTING_NOTICE_VERSION = "1";
+export const SIGHTING_NOTICE_VERSION = "2";
 
 export interface SightingFormValues {
   description: string;
