@@ -71,7 +71,7 @@ The status is always written in words as well as shown by colour.
 
 | Screen | Shows | Rules |
 |---|---|---|
-| Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, description, last seen | A description is enough; photos can be added later |
+| Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, choice chips for colour, size, markings and collar (each with "Other" and a text field), free description, last seen | A description is enough; photos can be added later |
 | Report a sighting | Optional photo, what, where, when | No account needed. Test data only; no people or number plates |
 | Sent: message the owner | Confirmation, messages with Yes and No replies, messages left, sign-up prompt | See below |
 | Owner HQ | Pet header, map with ring and trail, search diary, "Check sighting" | The zone moves only on a confirmed sighting |

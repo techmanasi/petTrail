@@ -1,5 +1,7 @@
 "use client";
 
+import { AppearancePicker } from "@/app/_components/AppearancePicker";
+import { EMPTY_APPEARANCE } from "./appearance";
 import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
@@ -70,6 +72,7 @@ const INITIAL_VALUES: LostFormValues = {
   name: "",
   species: "cat",
   outdoorAccess: "indoor",
+  appearance: EMPTY_APPEARANCE,
   description: "",
   generalArea: "",
   lastSeenAtLocal: "",
@@ -1026,6 +1029,14 @@ export function LostReportClient() {
           </div>
         </div>
 
+        <AppearancePicker
+          value={values.appearance ?? EMPTY_APPEARANCE}
+          onChange={(appearance) => {
+            setValues((prev) => ({ ...prev, appearance }));
+            setFieldErrors((prev) => ({ ...prev, description: undefined }));
+          }}
+        />
+
         <TextField
           label="Description"
           name="description"
@@ -1038,9 +1049,8 @@ export function LostReportClient() {
             setFieldErrors((prev) => ({ ...prev, description: undefined }));
           }}
           placeholder="Grey cat with a small white tail tip and green eyes."
-          hint="Colour, size, markings, collar. No personal details."
+          hint="Optional if you chose above. No personal details."
           error={fieldErrors.description}
-          required
         />
       </section>
 
