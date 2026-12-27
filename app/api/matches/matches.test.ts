@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as publicProjection from "@/contracts/public-pet";
 import { createMatchesHandlers } from "./handlers";
 import { hashAnswer } from "../intake/shared";
 
@@ -147,6 +148,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(failing).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Agent dispatch failed"), expect.any(Error));
     log.mockRestore();
+  });
+
+  it("hands the pet description to the public projection", async () => {
+    await pool.query("UPDATE pets SET description = 'Small cat with a blue collar' WHERE id = $1", [petId]);
+    const project = vi.spyOn(publicProjection, "projectPublicPet");
+    const response = await handlers().publicPet(new Request("http://test"), { params: Promise.resolve({ petId }) });
+    expect(response.status).toBe(200);
+    expect(project.mock.calls[0][0]).toMatchObject({ description: "Small cat with a blue collar" });
+    project.mockRestore();
   });
 
 });

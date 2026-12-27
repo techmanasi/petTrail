@@ -19,6 +19,9 @@ export function sortBySeenAt(candidates: DiaryCandidate[]): DiaryCandidate[] {
   return [...candidates].sort((a, b) => Date.parse(a.sighting.seenAt) - Date.parse(b.sighting.seenAt));
 }
 
+// Once the pet is home, nothing is waiting for the owner any more.
+const isReunited = (data: Diary) => data.pet.status === "reunited" || data.pet.status === "found";
+
 const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 const MAP_HEIGHT_PX = 320;
 const STYLE_TIMEOUT_MS = 10000;
@@ -202,15 +205,17 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
           if (candidate.sighting.decision === "rejected") return;
           const status = candidate.sighting.decision === "pending" ? "pending" : "confirmed";
           const number = index + 1;
-          const marker = document.createElement(status === "pending" ? "a" : "span");
+          const waiting = status === "pending" && !isReunited(data);
+          const statusText = status === "confirmed" ? "confirmed" : waiting ? "waiting for owner" : "not checked";
+          const marker = document.createElement(waiting ? "a" : "span");
           marker.className = "pt-map-pin-button";
           if (marker instanceof HTMLAnchorElement) {
             marker.href = `/match/${candidate.id}`;
             marker.setAttribute("aria-label", `Sighting ${number}, waiting for owner. Check sighting ${number}.`);
           } else {
-            marker.setAttribute("aria-label", `Sighting ${number}, confirmed sighting.`);
+            marker.setAttribute("aria-label", `Sighting ${number}, ${status === "confirmed" ? "confirmed sighting" : statusText}.`);
           }
-          marker.title = `Sighting ${number}: ${status === "pending" ? "waiting for owner" : "confirmed"}`;
+          marker.title = `Sighting ${number}: ${statusText}`;
           const pin = document.createElement("span");
           pin.className = `pt-map-pin pt-map-pin-${status}`;
           pin.textContent = String(number);
@@ -253,7 +258,7 @@ export function SearchMap({ data, candidates }: { data: Diary; candidates: Diary
       />
       <figcaption style={{ position: "absolute", top: "8px", left: "8px" }}>
         <span className="pt-search-ring-label">
-          {data.radiusMetres === null ? "No search ring yet" : `Search ring ${data.radiusMetres} m`}
+          {data.radiusMetres === null ? "No search ring yet" : `Search ring ${Math.round(data.radiusMetres)} m`}
         </span>
       </figcaption>
     </figure>
@@ -268,17 +273,18 @@ export function SearchAreaList({ data, candidates, onRetry }: {
 }) {
   const { pet, center, radiusMetres, confirmedTrail } = data;
   const hasTrail = confirmedTrail.length >= 2;
+  const reunited = isReunited(data);
   return (
     <div className="pt-stack" role="group" aria-label="Search area as a list">
       <p role="status" className="pt-data">
         Map tiles are unavailable, so the search area is shown as a list.
       </p>
       <div className="pt-row">
-        {radiusMetres !== null && <SearchRing radiusMetres={radiusMetres} sizePx={120} />}
+        {radiusMetres !== null && <SearchRing radiusMetres={Math.round(radiusMetres)} sizePx={120} />}
         <p className="pt-data">
           {radiusMetres === null
             ? "No search ring yet. The zone moves only on a confirmed sighting."
-            : `Search ring ${radiusMetres} m, centred on ${pet.generalArea} at ${center.lat.toFixed(2)}, ${center.lon.toFixed(2)}.`}
+            : `Search ring ${Math.round(radiusMetres)} m, centred on ${pet.generalArea} at ${center.lat.toFixed(2)}, ${center.lon.toFixed(2)}.`}
         </p>
       </div>
       {hasTrail && (
@@ -289,7 +295,7 @@ export function SearchAreaList({ data, candidates, onRetry }: {
           </div>
           <div className="pt-row">
             <Trail confirmed={false} lengthPx={110} />
-            <span className="pt-data">Possible sighting, waiting for you</span>
+            <span className="pt-data">{reunited ? "Possible sighting, not checked" : "Possible sighting, waiting for you"}</span>
           </div>
         </div>
       )}
@@ -300,10 +306,11 @@ export function SearchAreaList({ data, candidates, onRetry }: {
           const { location } = candidate.sighting;
           return (
             <li key={candidate.id} className="pt-row">
-              <MapPin number={index + 1} status={status} />
+              <MapPin number={index + 1} status={status}
+                {...(reunited && status === "pending" ? { showStatus: false, label: `Sighting ${index + 1}, not checked` } : {})} />
               <span className="pt-data">
                 Sighting {index + 1} · {pet.generalArea} · {location.lat.toFixed(2)}, {location.lon.toFixed(2)}
-                {status === "pending" ? " · point rounded until you confirm" : ""}
+                {status === "pending" ? (reunited ? " · not checked" : " · point rounded until you confirm") : ""}
               </span>
             </li>
           );

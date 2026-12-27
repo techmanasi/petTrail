@@ -284,7 +284,7 @@ export function LocationPicker({
                 lonText,
               })
             }
-            placeholder="12.34000"
+            placeholder="Degrees north or south"
             error={latError}
           />
           <TextField
@@ -303,7 +303,7 @@ export function LocationPicker({
                 lonText: event.currentTarget.value,
               })
             }
-            placeholder="45.67000"
+            placeholder="Degrees east or west"
             error={lonError}
           />
         </div>

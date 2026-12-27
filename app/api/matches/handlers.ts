@@ -123,7 +123,7 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const input = api.publicPet.request.parse({ params: await context.params, query: {}, body: undefined });
     const pool = await deps.getPool();
     const result = await pool.query(
-      `SELECT id, name, species, general_area AS "generalArea", attributes, approved_flyer_text,
+      `SELECT id, name, species, description, general_area AS "generalArea", attributes, approved_flyer_text,
          ARRAY(SELECT id FROM photos WHERE pet_id = pets.id ORDER BY id) AS photos
        FROM pets WHERE id = $1 AND status = 'lost'`, [input.params.petId],
     );
