@@ -1091,7 +1091,7 @@ export function LostReportClient() {
 
         <LocationPicker
           label="Last-seen location"
-          hint="Tap the map to drop a pin, or use your location."
+          hint="Search, tap the map or use your location. Drag the pin to adjust it."
           latText={values.latText}
           lonText={values.lonText}
           onCoordsChange={({ latText, lonText }) => {

@@ -80,6 +80,9 @@ export const api = {
   deletePhoto: route("DELETE", "/api/intake/photos/:photoId", "reporter", photoParams, none, ok, "none"),
   getAlertSettings: route("GET", "/api/intake/alerts", "owner", empty, none, alertSettings, "none"),
   setAlertPause: route("PUT", "/api/intake/alerts", "owner", empty, setPause, alertSettings),
+  // Place names from a public geocoder, for moving the map. Sent only when the user presses Search.
+  searchPlaces: route("POST", "/api/intake/places", "public", empty, z.strictObject({ q: z.string().trim().min(2).max(120), near: point.optional() }),
+    z.array(z.strictObject({ name: nonempty, lat: z.number(), lon: z.number() }))),
   // Successful response is sanitized image bytes, with the corresponding image Content-Type.
   readPhoto: route("GET", "/api/intake/photos/:photoId", "photoViewer", photoParams, none, z.instanceof(Blob), "none"),
   extract: route("POST", "/api/intake/extract", "reporter", empty, extractionRequest, extractionResult),

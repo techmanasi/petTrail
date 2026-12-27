@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerPhotos } from "./OwnerPhotos";
 import { TermsNote } from "@/app/_components/TermsNote";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
@@ -912,6 +913,8 @@ export function SightingClient() {
           <p className="pt-data" style={{ margin: 0, color: "var(--ink)" }}>
             {displayedTargetPet.publicDescription} · {displayedTargetPet.generalArea}
           </p>
+          <OwnerPhotos petName={displayedTargetPet.name} photoIds={displayedTargetPet.photoIds} />
+          <Link className="pt-btn pt-btn-secondary" href={`/share/${displayedTargetPet.id}`}>Back to the lost pet report</Link>
         </section>
       ) : targetPetError && queryPetId ? (
         <div
@@ -997,7 +1000,7 @@ export function SightingClient() {
 
         <LocationPicker
           label="Exact location"
-          hint="Tap the map to drop a pin, or use your location."
+          hint="Search, tap the map or use your location. Drag the pin to adjust it."
           latText={values.latText}
           lonText={values.lonText}
           onCoordsChange={({ latText, lonText }) => {

@@ -63,7 +63,7 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 | Diary entry | Mono time column, then numbered description and status, divided by a rule |
 | Agent step | Mono time, blue tool name, one plain sentence of result |
 | Message bubble | 2 px border; own messages yellow on the right, others white on the left |
-| Location picker | "Use my location" button, small map where tapping drops a pin, chosen point in words, and coordinate fields as fallback |
+| Location picker | "Use my location" button, place search, small map where tapping drops a pin that can be dragged, chosen point in words, and coordinate fields as fallback |
 
 The status is always written in words as well as shown by colour.
 
@@ -72,7 +72,7 @@ The status is always written in words as well as shown by colour.
 | Screen | Shows | Rules |
 |---|---|---|
 | Report a lost pet | "Lost" masthead, photo slots (face, side, mark), name, species, indoors or outdoors, choice chips for colour, size, markings and collar (each with "Other" and a text field), free description, last seen, "Show my exact location" (off by default; turning it on warns "Your location will be visible in the lost pet announcement") | A description is enough; photos can be added later |
-| Report a sighting | Optional photo, what, where, when | No account needed. Test data only; no people or number plates |
+| Report a sighting | Optional photo, what, where, when. For a named pet: small owner photos that open larger, and "Back to the lost pet report" | No account needed. Test data only; no people or number plates |
 | Sent: message the owner | Confirmation, messages with Yes and No replies, messages left, sign-up prompt | See below |
 | Owner HQ | Pet header, map with ring and trail, search diary, "Check sighting" | The zone moves only on a confirmed sighting |
 | Check a match | Owner's photo and sighting photo side by side, caution note, ownership question, "Yes, that's Miso", "Not my cat" and "Not sure" (reasons: image not clear, vague description, other; the sighting stays open) | Contact details are not shared before the ownership check. "Back to Owner HQ" sits at the top |

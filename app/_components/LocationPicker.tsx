@@ -12,6 +12,7 @@ import {
   OPENFREEMAP_LIBERTY_STYLE,
   parseCoordinates,
 } from "./locationHelpers";
+import { PlaceSearch } from "./PlaceSearch";
 
 export interface LocationPickerProps {
   label?: string;
@@ -28,7 +29,7 @@ export interface LocationPickerProps {
 
 export function LocationPicker({
   label = "Map location",
-  hint = "Tap the map to drop a pin, or use your location.",
+  hint = "Search, tap the map or use your location. Drag the pin to adjust it.",
   latText,
   lonText,
   onCoordsChange,
@@ -141,13 +142,23 @@ export function LocationPicker({
     }
 
     if (!markerRef.current) {
+      // A 44 px handle around the pin, so it can be dragged with a finger.
+      const handle = document.createElement("div");
+      handle.style.cssText = "width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:grab";
+      handle.setAttribute("aria-hidden", "true");
       const pinEl = document.createElement("div");
       pinEl.className = "pt-map-pin pt-map-pin-confirmed";
-      pinEl.setAttribute("aria-hidden", "true");
       pinEl.textContent = "1";
-      markerRef.current = new maplibregl.Marker({ element: pinEl })
+      handle.appendChild(pinEl);
+      const marker = new maplibregl.Marker({ element: handle, draggable: !disabledRef.current })
         .setLngLat([chosenLon, chosenLat])
         .addTo(map);
+      marker.on("dragend", () => {
+        const { lat, lng } = marker.getLngLat();
+        setLocationNotice(null);
+        onCoordsChangeRef.current({ latText: lat.toFixed(5), lonText: lng.toFixed(5) });
+      });
+      markerRef.current = marker;
     } else {
       markerRef.current.setLngLat([chosenLon, chosenLat]);
     }
@@ -158,6 +169,10 @@ export function LocationPicker({
       map.panTo([chosenLon, chosenLat]);
     }
   }, [chosenLat, chosenLon, mapReady]);
+
+  useEffect(() => {
+    markerRef.current?.setDraggable(!disabled);
+  }, [disabled]);
 
   function handleUseMyLocation() {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
@@ -213,10 +228,23 @@ export function LocationPicker({
         </SecondaryButton>
       </div>
 
+      <PlaceSearch
+        disabled={disabled}
+        near={() => {
+          const centre = mapRef.current?.getCenter();
+          return centre ? { lat: centre.lat, lon: centre.lng } : mapCentre(process.env.NEXT_PUBLIC_MAP_CENTER);
+        }}
+        onPick={(place) => {
+          setLocationNotice(`Moved to ${place.name}. Drag the pin if it is not quite right.`);
+          mapRef.current?.jumpTo({ center: [place.lon, place.lat], zoom: 15 });
+          onCoordsChange({ latText: place.lat.toFixed(5), lonText: place.lon.toFixed(5) });
+        }}
+      />
+
       <div
         ref={mapContainerRef}
         role="region"
-        aria-label="Location map. Tap to drop a pin."
+        aria-label="Location map. Tap to drop a pin. Drag it to adjust."
         style={{
           position: "relative",
           width: "100%",

@@ -43,6 +43,7 @@ Put values in `.env`, which is never committed. `.env.example` lists the common 
 | `EMBED_URL` | Embedding service |
 | `PHOTO_STORAGE_DIR` | Uploaded photos |
 | `TRAINING_BUCKET`, `AWS_REGION` | S3 bucket for the training copy of each image |
+| `GEOCODER_URL` | Place search; defaults to OpenStreetMap Nominatim, `off` disables it |
 | `TRAINING_DIR` | Local folder used for that copy when no bucket is set |
 | `NEXT_PUBLIC_MAP_CENTER` | City an empty map opens on, `lat,lon`; read at build time |
 | `LLM_FAKE` | `1` runs offline with deterministic stand-ins for the models |
