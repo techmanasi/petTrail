@@ -96,13 +96,15 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     );
     const steps = await pool.query(
       `SELECT st.id, st.run_id AS "runId", st.sequence, st.created_at AS "createdAt", st.tool, st.summary
-       FROM agent_steps st JOIN agent_runs ar ON ar.id = st.run_id WHERE ar.pet_id = $1
+       FROM agent_steps st JOIN agent_runs ar ON ar.id = st.run_id
+       JOIN sightings s ON s.id = ar.sighting_id WHERE ar.pet_id = $1
        ORDER BY st.created_at, st.run_id, st.sequence`, [pet.id],
     );
     const latest = await pool.query(
       // The agent stores the drafts object itself as the run's output (lib/agent/store.ts).
-      `SELECT output FROM agent_runs WHERE pet_id = $1 AND jsonb_typeof(output -> 'searchPlan') = 'string'
-       ORDER BY created_at DESC, id DESC LIMIT 1`, [pet.id],
+      `SELECT ar.output FROM agent_runs ar JOIN sightings s ON s.id = ar.sighting_id
+       WHERE ar.pet_id = $1 AND jsonb_typeof(ar.output -> 'searchPlan') = 'string'
+       ORDER BY ar.created_at DESC, ar.id DESC LIMIT 1`, [pet.id],
     );
     const anchor = latestConfirmation.rows[0];
     const center = anchor ? { lat: Number(anchor.lat), lon: Number(anchor.lon) } : pet.lastSeen;
@@ -185,8 +187,9 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
         exactLocation: row.share_location ? { lat: Number(row.lat), lon: Number(row.lon) } : undefined },
       row.photos, row.approved_flyer_text);
       return [{ pet, lastSeenAt: iso(row.last_seen_at), lostNear, sightings: nearby.map(s => ({
-        // A reporter's area is free text, so it is shown only if it holds no contact details.
-        generalArea: publicTextProblem(s.general_area, "Area", MAX_GENERAL_AREA) ? null : s.general_area,
+        // A reporter's area is free text, so it is public only once the owner has confirmed
+        // the sighting, and never if it holds contact details.
+        generalArea: s.confirmed && !publicTextProblem(s.general_area, "Area", MAX_GENERAL_AREA) ? s.general_area : null,
         seenAt: iso(s.seen_at), confirmed: s.confirmed,
       })) }];
     }).slice(0, 50);

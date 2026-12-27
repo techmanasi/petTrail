@@ -17,6 +17,7 @@ import { matchPhoto } from "@/lib/match/photo";
 import { matchText } from "@/lib/match/text";
 import { currentOwner, getOrCreateGuest, signIn, signOut, signUp } from "@/lib/auth";
 import { getEmbedding, photoPath, removePhoto, sanitizePhoto } from "./photos";
+import { TERMS_NOTICE_VERSION } from "@/contracts/terms";
 import { acceptedTerms, keepTrainingCopy } from "./training";
 import {
   afterResponse, bodyJson, bodyMultipart, dispatchSafely, expireCookie, getDefaultPool, hasProcessingConsent, hashAnswer, hashToken, HttpError, iso, json, Params,
@@ -256,6 +257,14 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const metadata = input.body.metadata;
     const photo = input.body.file ? await sanitizePhoto(input.body.file, randomUUID()) : null;
     const processingConsent = metadata.consents.some(grant => grant.purpose === "model_processing");
+    if (photo && metadata.consents.some(grant => grant.purpose === "sighting_report" && grant.noticeVersion === TERMS_NOTICE_VERSION)) {
+      try {
+        await keepTrainingCopy(photo.id, photo.bytes);
+      } catch (error) {
+        await removePhoto(photo.path);
+        throw error;
+      }
+    }
     const embedding = photo && processingConsent ? await getEmbedding(photo, metadata.crop, deps.fetch) : null;
     const pool = await deps.getPool();
     const retentionUntil = retentionDate(deps.now());
@@ -343,34 +352,39 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
           const result = await pool.query("SELECT 1 FROM photos WHERE pet_id = $1 AND embedding IS NOT NULL LIMIT 1", [metadata.reportedPetId]);
           hasPetEmbedding = Boolean(result.rowCount);
         }
-        if (embedding && hasPetEmbedding) await deps.matchPhoto({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
-        else await deps.matchText({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
+        const byPhoto = embedding && hasPetEmbedding;
+        if (byPhoto) await deps.matchPhoto({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
+        // With no pet named, pets without a photo still need comparing by words.
+        if (!byPhoto || !metadata.reportedPetId) await deps.matchText({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
       } catch {
         // Matching failures never make an otherwise committed intake fail.
       }
-      // Owners who asked for it also hear about matches made from descriptions alone.
+      // Alerts are sent from here, so they do not depend on the AI model answering: a close
+      // photo match, or a words-only one where the owner asked for those.
+      let toAlert: string[] = [];
       try {
         const wanted = await pool.query(
           `SELECT c.id FROM match_candidates c JOIN pets p ON p.id = c.pet_id
-           WHERE c.sighting_id = $1 AND c.method = 'text' AND c.decision = 'pending' AND p.alert_description_only`,
+           WHERE c.sighting_id = $1 AND c.decision = 'pending'
+             AND ((c.method = 'photo' AND c.action = 'push') OR (c.method = 'text' AND p.alert_description_only))`,
           [metadata.reportId],
         );
-        if (wanted.rows.length) {
-          deps.defer(async () => {
-            for (const row of wanted.rows) {
-              try {
-                await deps.notify({ kind: "candidate", candidateId: row.id });
-              } catch (error) {
-                console.error(`Description alert failed for sighting ${metadata.reportId}`, error);
-              }
-            }
-          });
-        }
+        toAlert = wanted.rows.map(row => row.id);
       } catch (error) {
-        console.error(`Description alert failed for sighting ${metadata.reportId}`, error);
+        console.error(`Alerts failed for sighting ${metadata.reportId}`, error);
       }
-      if (processingConsent) {
-        deps.defer(() => dispatchSafely(deps.dispatch, { kind: "sighting", sightingId: metadata.reportId }));
+      if (toAlert.length || processingConsent) {
+        deps.defer(async () => {
+          // In this order, so the agent finds the alert already recorded and does not send it twice.
+          for (const candidateId of toAlert) {
+            try {
+              await deps.notify({ kind: "candidate", candidateId });
+            } catch (error) {
+              console.error(`Alert failed for sighting ${metadata.reportId}`, error);
+            }
+          }
+          if (processingConsent) await dispatchSafely(deps.dispatch, { kind: "sighting", sightingId: metadata.reportId });
+        });
       }
     }
     const response = api.reportSighting.response.parse({

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Pool } from "pg";
 import sharp from "sharp";
@@ -104,6 +104,67 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     await pool.query("UPDATE pets SET alert_description_only = true WHERE id = $1", [petId]);
     await report(petId);
     expect(alert.mock.calls.filter(([input]) => (input as { kind: string }).kind === "candidate")).toHaveLength(1);
+  });
+
+  it("keeps a training copy of a sighting photo once the terms are accepted", async () => {
+    const training = `${root}/training`;
+    const previous = process.env.TRAINING_DIR;
+    process.env.TRAINING_DIR = training;
+    try {
+      const handlers = dependencies();
+      const petId = await createPet(handlers);
+      const request = sightingRequest(randomUUID(), petId, await jpeg());
+      const form = await request.formData();
+      const metadata = JSON.parse(form.get("metadata") as string);
+      metadata.consents[0].noticeVersion = "2";
+      form.set("metadata", JSON.stringify(metadata));
+      const response = await handlers.reportSighting(new Request(request.url, { method: "POST", body: form,
+        headers: { "x-test-guest": guestId, "x-forwarded-for": "192.0.2.10" } }));
+      expect(response.status).toBe(201);
+      expect(await readdir(training)).toHaveLength(1);
+    } finally {
+      if (previous === undefined) delete process.env.TRAINING_DIR;
+      else process.env.TRAINING_DIR = previous;
+    }
+  });
+
+  it("alerts a close photo match without the AI model, and compares unnamed sightings by words too", async () => {
+    const tasks: Array<() => Promise<void>> = [];
+    const alert = vi.fn(async (input: unknown) => (void input, { delivered: 0, skipped: 0 }));
+    const words = vi.fn(async () => {});
+    let petId = "";
+    const matchPhoto = async ({ sightingId }: { sightingId: string }) => {
+      await pool.query(`INSERT INTO match_candidates (pet_id, sighting_id, method, score, rank, action, retention_until)
+        VALUES ($1, $2, 'photo', 0.95, 1, 'push', now() + interval '1 day')`, [petId, sightingId]);
+    };
+    const handlers = dependencies({ notify: alert, matchPhoto, matchText: words, defer: (task: () => Promise<void>) => { tasks.push(task); },
+      fetch: async () => Response.json({ embedding: Array(768).fill(0.1), model: "test" }) });
+    petId = await createPet(handlers);
+    tasks.splice(0);
+    const request = sightingRequest(randomUUID(), petId, await jpeg());
+    const form = await request.formData();
+    const metadata = JSON.parse(form.get("metadata") as string);
+    delete metadata.reportedPetId;
+    form.set("metadata", JSON.stringify(metadata));
+    const response = await handlers.reportSighting(new Request(request.url, { method: "POST", body: form,
+      headers: { "x-test-guest": guestId, "x-forwarded-for": "192.0.2.10" } }));
+    expect(response.status).toBe(201);
+    expect(words).toHaveBeenCalled();
+    for (const task of tasks) await task();
+    expect(alert.mock.calls.filter(([input]) => (input as { kind: string }).kind === "candidate")).toHaveLength(1);
+  });
+
+  it("keeps the match decision and the reported pet when a listing is removed", async () => {
+    const handlers = dependencies({ matchText: async () => {} });
+    const petId = await createPet(handlers);
+    const reportId = randomUUID();
+    expect((await handlers.reportSighting(sightingRequest(reportId, petId, undefined))).status).toBe(201);
+    await pool.query(`INSERT INTO match_candidates (pet_id, sighting_id, method, score, rank, action, retention_until)
+      VALUES ($1, $2, 'text', 0.5, 1, 'queue', now() + interval '1 day')`, [petId, reportId]);
+    await pool.query("DELETE FROM pets WHERE id = $1", [petId]);
+    expect((await pool.query("SELECT 1 FROM match_candidates WHERE pet_id = $1", [petId])).rowCount).toBe(0);
+    expect((await pool.query("SELECT 1 FROM removed_match_candidates WHERE pet_id = $1", [petId])).rowCount).toBe(1);
+    expect((await pool.query("SELECT former_reported_pet_id FROM sightings_all WHERE id = $1", [reportId])).rows[0].former_reported_pet_id).toBe(petId);
   });
 
   async function createPet(handlers = dependencies()) {

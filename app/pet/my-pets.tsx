@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { readApiError } from "@/app/_components/apiError";
+import { releaseForeignSubscription } from "@/app/_components/pushDevice";
 import { api, type ApiResponse } from "@/contracts/http";
 import { ChoiceChip, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
 
@@ -43,6 +44,8 @@ export function MyPetsView({ state, onChanged }: { state: MyPetsState; onChanged
         return;
       }
       setPassword("");
+      // After a sign-in, alerts meant for whoever used this browser before stop here.
+      if (body) void releaseForeignSubscription().catch(() => {});
       onChanged();
     } catch {
       setError("Could not reach the server. Try again.");

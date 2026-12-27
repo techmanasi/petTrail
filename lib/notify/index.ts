@@ -99,6 +99,7 @@ async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Ta
        p.name, p.species, p.general_area AS "generalArea", p.retention_until AS "retentionUntil", c.method
      FROM match_candidates c
      JOIN pets p ON p.id = c.pet_id
+     JOIN sightings s ON s.id = c.sighting_id
      WHERE c.id = $1 AND c.decision = 'pending'
        AND ((c.action = 'push' AND c.method = 'photo') OR (c.method = 'text' AND p.alert_description_only))`,
     [candidateId],
