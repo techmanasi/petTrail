@@ -44,9 +44,14 @@ export function AgentLogView({ petId, state, origin, copied, onRetry, onCopy }: 
         />
       }
       action={
-        <a className="pt-btn pt-btn-primary pt-btn-full" href={flyerPath(petId)}>
-          Print flyer with QR
-        </a>
+        <>
+          <a className="pt-btn pt-btn-primary pt-btn-full" href={flyerPath(petId)}>
+            Print flyer with QR
+          </a>
+          <a className="pt-btn pt-btn-secondary pt-btn-full" href={`/pet/${petId}`}>
+            Back to Owner HQ
+          </a>
+        </>
       }
     >
       {state.status === "loading" ? (

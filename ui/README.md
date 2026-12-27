@@ -51,7 +51,7 @@ Utility layout classes in `ui/components.css`:
 | `children` | `ReactNode` | required | Main scrollable screen content |
 | `header` | `ReactNode` | `undefined` | Top block rendered full width (e.g. `FlyerHeader`) |
 | `action` | `ReactNode` | `undefined` | Pinned to the bottom; direct `<button>` / `<a>` children stretch to 100% width |
-| `onSubmit` | `FormEventHandler<HTMLFormElement>` | `undefined` | When passed, wraps `children` and `action` inside `<form>` so submit buttons in `action` submit the form |
+| `onSubmit` | `FormEventHandler<HTMLFormElement>` | `undefined` | When passed, wraps `children` and `action` inside `<form>` so submit buttons in `action` submit the form. The form is `noValidate`: each screen validates and shows its own errors |
 | `className` | `string` | `undefined` | Optional extra class name |
 
 ### `FlyerHeader`
