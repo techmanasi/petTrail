@@ -86,6 +86,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     logged.mockRestore();
   });
 
+  it("alerts about a description-only match only when the owner asked for it", async () => {
+    const tasks: Array<() => Promise<void>> = [];
+    const alert = vi.fn(async (input: unknown) => (void input, { delivered: 0, skipped: 0 }));
+    const matchText = async ({ sightingId, petId }: { sightingId: string; petId?: string }) => {
+      await pool.query(`INSERT INTO match_candidates (pet_id, sighting_id, method, score, rank, action, retention_until)
+        VALUES ($1, $2, 'text', 0.5, 1, 'queue', now() + interval '1 day') ON CONFLICT (pet_id, sighting_id) DO NOTHING`, [petId, sightingId]);
+    };
+    const handlers = dependencies({ matchText, notify: alert, defer: (task: () => Promise<void>) => { tasks.push(task); } });
+    const report = async (petId: string) => {
+      expect((await handlers.reportSighting(sightingRequest(randomUUID(), petId, undefined, { processingConsent: false }))).status).toBe(201);
+      for (const task of tasks.splice(0)) await task();
+    };
+    const petId = await createPet(handlers);
+    await report(petId);
+    expect(alert.mock.calls.filter(([input]) => (input as { kind: string }).kind === "candidate")).toHaveLength(0);
+    await pool.query("UPDATE pets SET alert_description_only = true WHERE id = $1", [petId]);
+    await report(petId);
+    expect(alert.mock.calls.filter(([input]) => (input as { kind: string }).kind === "candidate")).toHaveLength(1);
+  });
+
   async function createPet(handlers = dependencies()) {
     const response = await handlers.createPet(new Request("http://test/api/intake/pets", {
       method: "POST", headers: { "content-type": "application/json", "x-test-owner": ownerId },

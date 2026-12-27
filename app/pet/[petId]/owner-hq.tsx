@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
 import { DiaryEntry, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
 import { AllowNotifications } from "@/app/_components/AllowNotifications";
+import { CheckboxRow } from "@/app/_components/CheckboxRow";
 import { LOCATION_WARNING } from "@/app/_components/locationWarning";
 import { OwnerResource, requestOwner } from "../owner-resource";
 import { OwnerMessages } from "./owner-messages";
@@ -29,6 +30,7 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const [sharing, setSharing] = useState(Boolean(data.shareLocation));
   const [confirmingShare, setConfirmingShare] = useState(false);
   const [rateError, setRateError] = useState("");
+  const [descriptionAlerts, setDescriptionAlerts] = useState(Boolean(data.alertDescriptionOnly));
   // Which button opened the panel just cancelled, so keyboard focus returns to it.
   const [cancelled, setCancelled] = useState<"share" | "found" | "remove" | null>(null);
   const lost = status === "lost";
@@ -55,7 +57,7 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
     try {
       if (percentage !== undefined) {
         await requestOwner(api.editThreshold, pet.id, { headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ falseAlertRate: percentage / 100 }) });
+          body: JSON.stringify({ falseAlertRate: (100 - percentage) / 100 }) });
         setMessage("Alert threshold saved.");
       } else {
         await requestOwner(api.markFound, pet.id);
@@ -77,6 +79,23 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       setSharing(shareLocation);
       setConfirmingShare(false);
     } catch {
+      setError("Could not save your change. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function alertOnDescriptions(alertDescriptionOnly: boolean) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    // Tick at once; put it back if the server does not accept the change.
+    setDescriptionAlerts(alertDescriptionOnly);
+    try {
+      await requestOwner(api.setDescriptionAlerts, pet.id, { headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alertDescriptionOnly }) });
+      setMessage(alertDescriptionOnly ? "Alerts without a photo are on." : "Alerts without a photo are off.");
+    } catch {
+      setDescriptionAlerts(!alertDescriptionOnly);
       setError("Could not save your change. Try again.");
     } finally {
       setBusy(false);
@@ -128,9 +147,12 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       </section>}
     </>}
     <h2 className="pt-heading">Search settings</h2>
+    <CheckboxRow id="alert-description-only" checked={descriptionAlerts} label="Alert me even without a photo"
+      detail="Also alerts you to sightings matched by words alone, so many may be the wrong animal."
+      onChange={next => { if (!busy) void alertOnDescriptions(next); }} />
     <form className="pt-stack" onSubmit={update} noValidate>
-      <TextField label="False alert rate (%)" name="percent" type="number" min="0" max="100" step="any" required error={rateError || undefined}
-        defaultValue={Number((pet.falseAlertRate * 100).toPrecision(12))} hint="A higher rate allows more possible sightings to trigger alerts." />
+      <TextField label="Similarity alert threshold (%)" name="percent" type="number" min="0" max="100" step="any" required error={rateError || undefined}
+        defaultValue={Number(((1 - pet.falseAlertRate) * 100).toPrecision(12))} hint="Alerts you about photos more similar than this. Lower it to hear about more sightings." />
       <SecondaryButton type="submit" disabled={busy}>Save threshold</SecondaryButton>
     </form>
     <Link className="pt-btn pt-btn-secondary" href={`/pet/${pet.id}/photos`}>Add a photo</Link>

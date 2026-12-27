@@ -71,7 +71,9 @@ describe("Owner HQ (U3)", () => {
     expect(html).toContain("Waiting for owner");
     expect(html).toContain("Check sighting #1");
     expect(html).toContain("Search settings");
-    expect(html).toContain("False alert rate (%)");
+    expect(html).toContain("Similarity alert threshold (%)");
+    // The stored rate of 0.1 is shown as the similarity a photo must exceed.
+    expect(html).toContain('value="90"');
     expect(html).toContain("Save threshold");
     expect(html).toContain("Mark as found");
     expect(html).toContain("/pet/" + PET.id + "/photos");
