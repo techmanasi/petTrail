@@ -15,7 +15,9 @@ export default defineConfig({
     launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] },
   },
   webServer: external || process.env.PLAYWRIGHT_COMPOSE === "1" ? undefined : {
-    command: "npm run dev", url: baseURL,
+    // The dev server reloads pages while compiling and wipes half-filled forms, so CI tests the built app.
+    command: process.env.CI ? "npx next build && npx next start -H 127.0.0.1 -p 3100" : "npm run dev",
+    url: baseURL, timeout: 240_000,
     reuseExistingServer: !process.env.CI, env: { LLM_FAKE: "1" },
   },
 });

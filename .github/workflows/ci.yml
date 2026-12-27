@@ -102,5 +102,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run db:migrate
       # No embedding service runs here; the scenario does not need one.
-      # playwright.config.ts starts `npm run dev` with LLM_FAKE=1 itself.
+      # playwright.config.ts builds and starts the app with LLM_FAKE=1 itself.
       - run: npm run e2e
