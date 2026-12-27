@@ -23,8 +23,9 @@ vi.mock("@/lib/db/client", () => {
     if (/FROM match_candidates c/.test(sql)) {
       const row = state.candidateRow;
       const allowed = row
-        && (!sql.includes("action = 'push'") || row.action === "push")
-        && (!sql.includes("method = 'photo'") || row.method === "photo");
+        && (!sql.includes("action = 'push'") || row.action === "push" || (row.method === "text" && row.wantsText === true))
+        && (!sql.includes("method = 'photo'") || row.method === "photo"
+        || (row.method === "text" && row.wantsText === true));
       return { rows: allowed ? [row] : [], rowCount: allowed ? 1 : 0 };
     }
     if (/^SELECT 1 FROM alerts/.test(sql)) {
@@ -123,7 +124,15 @@ describe("N1 notify and share link", () => {
     expect(state.alerts[0][5]).toBe("paused");
   });
 
-  it("never pushes a text-only or queued candidate", async () => {
+  it("pushes a text match the owner asked for, and says how it was compared", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public-test-key";
+    process.env.VAPID_PRIVATE_KEY = "private-test-key";
+    state.candidateRow = { ...state.candidateRow, action: "queue", method: "text", wantsText: true };
+    await notify({ kind: "candidate", candidateId: ids.candidate });
+    expect(String((webpush.sendNotification.mock.calls[0] as unknown[])[1])).toContain("Compared by words only, not photos.");
+  });
+
+  it("never pushes a queued photo candidate, or a text one the owner did not ask for", async () => {
     process.env.VAPID_PUBLIC_KEY = "public-test-key";
     process.env.VAPID_PRIVATE_KEY = "private-test-key";
     for (const candidate of [

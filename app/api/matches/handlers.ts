@@ -118,9 +118,14 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
       confirmedTrail: trail.rows.map(point => ({ lat: Number(point.lat), lon: Number(point.lon) })),
       steps: steps.rows.map(step => ({ ...step, createdAt: iso(step.createdAt) })),
       latestDrafts: latest.rows[0]?.output ?? null,
-      shareLocation: Boolean((await pool.query("SELECT share_location FROM pets WHERE id = $1", [input.params.petId])).rows[0]?.share_location),
+      ...await ownerChoices(pool, input.params.petId),
     }));
   });
+
+  const ownerChoices = async (pool: Awaited<ReturnType<typeof deps.getPool>>, petId: string) => {
+    const row = (await pool.query("SELECT share_location, alert_description_only FROM pets WHERE id = $1", [petId])).rows[0];
+    return { shareLocation: Boolean(row?.share_location), alertDescriptionOnly: Boolean(row?.alert_description_only) };
+  };
 
   const publicPet = async (_request: Request, context: Params<{ petId: string }>) => run(async () => {
     const input = api.publicPet.request.parse({ params: await context.params, query: {}, body: undefined });
@@ -158,6 +163,20 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const pool = await deps.getPool();
     const result = await pool.query("UPDATE pets SET share_location = $3 WHERE id = $1 AND owner_id = $2 RETURNING id",
       [input.params.petId, owner.id, input.body.shareLocation]);
+    if (!result.rowCount) {
+      const existing = await pool.query("SELECT owner_id FROM pets WHERE id = $1", [input.params.petId]);
+      if (!existing.rowCount) throw new HttpError(404, "not_found", "Pet not found.");
+      throw new HttpError(403, "forbidden", "You do not own this pet.");
+    }
+    return json({ ok: true });
+  });
+
+  const setDescriptionAlerts = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
+    const input = api.setDescriptionAlerts.request.parse({ params: await context.params, query: {}, body: await bodyJson(request) });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    const result = await pool.query("UPDATE pets SET alert_description_only = $3 WHERE id = $1 AND owner_id = $2 RETURNING id",
+      [input.params.petId, owner.id, input.body.alertDescriptionOnly]);
     if (!result.rowCount) {
       const existing = await pool.query("SELECT owner_id FROM pets WHERE id = $1", [input.params.petId]);
       if (!existing.rowCount) throw new HttpError(404, "not_found", "Pet not found.");
@@ -276,5 +295,5 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json({ ok: true });
   });
 
-  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, markFound, review, confirm, unsure, reject };
+  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, setDescriptionAlerts, markFound, review, confirm, unsure, reject };
 }

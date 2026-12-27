@@ -113,6 +113,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(await announced()).not.toHaveProperty("exactLocation");
   });
 
+  it("lets the owner turn description-only alerts on and off", async () => {
+    const apiHandlers = handlers();
+    const petContext = () => ({ params: Promise.resolve({ petId }) });
+    const chosen = async () => (await (await apiHandlers.ownerHq(ownerRequest(), petContext())).json()).alertDescriptionOnly;
+    expect(await chosen()).toBe(false);
+    const put = (alertDescriptionOnly: boolean) => apiHandlers.setDescriptionAlerts(ownerRequest("http://test", "PUT", { alertDescriptionOnly }), petContext());
+    expect((await put(true)).status).toBe(200);
+    expect(await chosen()).toBe(true);
+    expect((await put(false)).status).toBe(200);
+    expect(await chosen()).toBe(false);
+  });
+
   it("rejects without moving the zone and marks a pet reunited without extending retention twice", async () => {
     const apiHandlers = handlers();
     const rejected = await apiHandlers.reject(ownerRequest("http://test", "POST"), context());

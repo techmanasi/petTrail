@@ -125,6 +125,6 @@ The page also asks entries to show customer need and measurable impact (A11) and
 | P5 | Which region? | `ap-south-1` (Mumbai) | Outside the affected area and near the UAE; latency not measured |
 | P6 | Who gets the access password? | **Decided: team and judges.** Demo flyers go to judges only, with the password given to them separately; none are posted in public | Judges can try the prototype; they could upload real photos to a server outside the UAE |
 | P7 | Report a one-week demand count instead of the four weekly counts in `plan.md`? | Yes, labelled as one week | Four weeks do not fit before the 31st |
-| P8 | Text-only matches are always queued, never pushed, whatever the owner's threshold (an exception to D4)? | Yes | The threshold is calibrated on photo scores and has no meaning for text |
+| P8 | Text-only matches are always queued, never pushed, whatever the owner's threshold (an exception to D4)? | Yes, unless the owner asks for them (changed 28 December) | The threshold is calibrated on photo scores and has no meaning for text. An owner can still tick "Alert me even without a photo" for one pet |
 
 Under D3, real data still needs UAE hosting. This POC must not accept it. The password shared with the team and judges (A2, P6) and the test-data banner (A10) limit this; they do not technically stop anyone holding the password from uploading a real photo.

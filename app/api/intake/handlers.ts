@@ -138,11 +138,12 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
       await transaction.query("BEGIN");
       const result = await transaction.query(
         `INSERT INTO pets (owner_id, name, species, outdoor_access, description, last_seen_at, lat, lon, general_area,
-           ownership_question, ownership_answer_hash, retention_until, share_location)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING ${petColumns}`,
+           ownership_question, ownership_answer_hash, retention_until, share_location, alert_description_only)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ${petColumns}`,
         [owner.id, input.body.name, input.body.species, input.body.outdoorAccess, input.body.description,
           input.body.lastSeenAt, input.body.lastSeen.lat, input.body.lastSeen.lon, input.body.generalArea,
-          input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil, input.body.shareLocation ?? false],
+          input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil, input.body.shareLocation ?? false,
+          input.body.alertDescriptionOnly ?? false],
       );
       await insertConsents(transaction, { kind: "owner", id: owner.id, cookie: null }, input.body.consents, retentionUntil);
       // The account lasts as long as its pet, so the owner can still sign in to manage or remove it.
@@ -346,6 +347,27 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
         else await deps.matchText({ sightingId: metadata.reportId, petId: metadata.reportedPetId });
       } catch {
         // Matching failures never make an otherwise committed intake fail.
+      }
+      // Owners who asked for it also hear about matches made from descriptions alone.
+      try {
+        const wanted = await pool.query(
+          `SELECT c.id FROM match_candidates c JOIN pets p ON p.id = c.pet_id
+           WHERE c.sighting_id = $1 AND c.method = 'text' AND c.decision = 'pending' AND p.alert_description_only`,
+          [metadata.reportId],
+        );
+        if (wanted.rows.length) {
+          deps.defer(async () => {
+            for (const row of wanted.rows) {
+              try {
+                await deps.notify({ kind: "candidate", candidateId: row.id });
+              } catch (error) {
+                console.error(`Description alert failed for sighting ${metadata.reportId}`, error);
+              }
+            }
+          });
+        }
+      } catch (error) {
+        console.error(`Description alert failed for sighting ${metadata.reportId}`, error);
       }
       if (processingConsent) {
         deps.defer(() => dispatchSafely(deps.dispatch, { kind: "sighting", sightingId: metadata.reportId }));

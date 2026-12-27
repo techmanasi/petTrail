@@ -9,6 +9,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { Pet } from "@/contracts/domain";
+import { CheckboxRow } from "@/app/_components/CheckboxRow";
 import { LocationPicker } from "@/app/_components/LocationPicker";
 import {
   ChoiceChip,
@@ -84,92 +85,6 @@ const INITIAL_VALUES: LostFormValues = {
   consentLostReport: false,
   consentModelProcessing: false,
 };
-
-function ConsentCheckbox({
-  id,
-  checked,
-  label,
-  detail,
-  error,
-  onChange,
-}: {
-  id: string;
-  checked: boolean;
-  label: string;
-  detail: string;
-  error?: string;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="pt-stack" style={{ gap: "6px" }}>
-      <label
-        htmlFor={id}
-        className="pt-consent"
-        style={{
-          position: "relative",
-          display: "flex",
-          alignItems: "flex-start",
-          gap: "12px",
-          minHeight: "var(--touch-min)",
-          padding: "10px 12px",
-          border: "var(--border-width) solid var(--ink)",
-          backgroundColor: checked ? "var(--flyer)" : "var(--field)",
-          cursor: "pointer",
-        }}
-      >
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.currentTarget.checked)}
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            margin: 0,
-            opacity: 0,
-            cursor: "pointer",
-          }}
-        />
-        <span
-          aria-hidden="true"
-          style={{
-            flexShrink: 0,
-            width: "24px",
-            height: "24px",
-            marginTop: "2px",
-            border: "var(--border-width) solid var(--ink)",
-            backgroundColor: checked ? "var(--ink)" : "var(--field)",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          {checked ? (
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path
-                d="M3 8.5L6.5 12L13 4.5"
-                stroke="var(--flyer)"
-                strokeWidth="2.5"
-                strokeLinecap="square"
-              />
-            </svg>
-          ) : null}
-        </span>
-        <span className="pt-stack" style={{ gap: "2px", minWidth: 0 }}>
-          <span style={{ fontWeight: 600 }}>{label}</span>
-          <span className="pt-data">{detail}</span>
-        </span>
-      </label>
-      {error ? (
-        <span role="alert" className="pt-field-error">
-          {error}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 export function LostReportClient() {
   const searchParams = useSearchParams();
@@ -1084,6 +999,14 @@ export function LostReportClient() {
         )}
       </section>
 
+      <CheckboxRow
+        id="alert-description-only"
+        checked={values.alertDescriptionOnly ?? false}
+        label="Alert me even without a photo"
+        detail="Also alerts you to possible sightings compared by words alone. Many may be the wrong animal. You can change this later in Owner HQ."
+        onChange={(next) => setValues((prev) => ({ ...prev, alertDescriptionOnly: next }))}
+      />
+
       <section className="pt-stack" aria-labelledby="lost-ownership-heading">
         <h2 id="lost-ownership-heading" className="pt-heading">
           Ownership check
@@ -1122,7 +1045,7 @@ export function LostReportClient() {
         <h2 id="lost-consent-heading" className="pt-heading">
           Consent
         </h2>
-        <ConsentCheckbox
+        <CheckboxRow
           id="consent-lost-report"
           checked={values.consentLostReport}
           label="I agree to publish this lost pet report and accept the terms (notice v2)."
@@ -1134,7 +1057,7 @@ export function LostReportClient() {
           }}
         />
         <TermsNote />
-        <ConsentCheckbox
+        <CheckboxRow
           id="consent-lost-model"
           checked={values.consentModelProcessing}
           label="I agree to automated photo and text extraction (notice v2)."

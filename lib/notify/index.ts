@@ -96,11 +96,11 @@ function isNearby(pet: { lat: number; lon: number; generalArea: string }, home: 
 async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Target[]> {
   const result = await pool.query(
     `SELECT c.id AS "candidateId", c.pet_id AS "petId", p.owner_id AS "ownerId",
-       p.name, p.species, p.general_area AS "generalArea", p.retention_until AS "retentionUntil"
+       p.name, p.species, p.general_area AS "generalArea", p.retention_until AS "retentionUntil", c.method
      FROM match_candidates c
      JOIN pets p ON p.id = c.pet_id
      WHERE c.id = $1 AND c.decision = 'pending'
-       AND c.action = 'push' AND c.method = 'photo'`,
+       AND ((c.action = 'push' AND c.method = 'photo') OR (c.method = 'text' AND p.alert_description_only))`,
     [candidateId],
   );
   const row = result.rows[0];
@@ -113,7 +113,7 @@ async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Ta
     petId: String(row.petId),
     retentionUntil: iso(row.retentionUntil),
     title: `Possible sighting of ${String(row.name)}`,
-    body: `Possible match, not certain. A ${species} was reported near ${area}. Open PetTrail to check.`,
+    body: `Possible match, not certain. A ${species} was reported near ${area}.${row.method === "text" ? " Compared by words only, not photos." : ""} Open PetTrail to check.`,
   }];
 }
 
