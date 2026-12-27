@@ -22,7 +22,7 @@ import {
   petFromRow, PET_RETENTION_MS, photoMultipart, reporter, requireOwner, retentionDate, run, setSessionCookie, type AuthDependencies,
   type Defer, type Reporter,
 } from "./shared";
-import { createIntakeRateLimiter } from "./rate-limit";
+import { createAuthRateLimiter, createIntakeRateLimiter } from "./rate-limit";
 
 type ConsentInput = z.infer<typeof api.createPet.request>["body"]["consents"];
 export type IntakeDependencies = {
@@ -85,15 +85,19 @@ async function updateAttributes(pool: Pool, parent: "pet" | "sighting", id: stri
 export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies, "auth">> & { auth?: Partial<AuthDependencies> } = {}) {
   const deps: IntakeDependencies = { ...defaults, ...overrides, auth: { ...defaults.auth, ...overrides.auth } };
   const rateLimit = createIntakeRateLimiter();
+  const authLimit = createAuthRateLimiter();
 
   const signUpHandler = async (request: Request) => run(async () => {
+    authLimit.checkSignUp(request);
     const input = api.signUp.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
     const result = await deps.auth.signUp(request, input.body);
     return setSessionCookie(json(api.signUp.response.parse(result.owner), 201), result.cookie);
   });
 
   const signInHandler = async (request: Request) => run(async () => {
+    authLimit.checkSignInIp(request);
     const input = api.signIn.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    authLimit.checkLogin(input.body.login);
     const result = await deps.auth.signIn(request, input.body);
     return setSessionCookie(json(api.signIn.response.parse(result.owner)), result.cookie);
   });
@@ -158,6 +162,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
           input.body.ownershipQuestion, hashAnswer(input.body.ownershipAnswer), retentionUntil],
       );
       await insertConsents(transaction, { kind: "owner", id: owner.id, cookie: null }, input.body.consents, retentionUntil);
+      // The account lasts as long as its pet, so the owner can still sign in to manage or remove it.
+      await transaction.query("UPDATE owners SET retention_until = GREATEST(retention_until, $2) WHERE id = $1", [owner.id, retentionUntil]);
       await transaction.query("COMMIT");
       pet = petFromRow(result.rows[0]);
     } catch (error) {
@@ -273,7 +279,11 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
       await transaction.query("BEGIN");
       let recipientId: string | null = null;
       if (metadata.reportedPetId) {
-        const pet = await transaction.query("SELECT owner_id FROM pets WHERE id = $1 AND status = 'lost' FOR SHARE", [metadata.reportedPetId]);
+        const pet = await transaction.query(
+          `SELECT pet.owner_id FROM pets pet JOIN owners o ON o.id = pet.owner_id
+           WHERE pet.id = $1 AND pet.status = 'lost' AND pet.retention_until > now() AND o.retention_until > now() FOR SHARE OF pet`,
+          [metadata.reportedPetId],
+        );
         if (!pet.rowCount) throw new HttpError(404, "not_found", "Lost pet not found.");
         recipientId = pet.rows[0].owner_id;
       }
@@ -398,8 +408,9 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const pool = await deps.getPool();
     const existing = await pool.query(
       `SELECT p.id, pet.owner_id AS pet_owner_id, pet.status AS pet_status
-       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id
-       WHERE p.id = $1 AND p.retention_until > now()`, [input.params.photoId],
+       FROM photos p LEFT JOIN pets pet ON pet.id = p.pet_id LEFT JOIN owners o ON o.id = pet.owner_id
+       WHERE p.id = $1 AND p.retention_until > now()
+         AND (p.pet_id IS NULL OR (pet.retention_until > now() AND o.retention_until > now()))`, [input.params.photoId],
     );
     const row = existing.rows[0];
     if (!row) throw new HttpError(404, "not_found", "Photo not found.");

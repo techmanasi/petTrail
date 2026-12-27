@@ -3,6 +3,7 @@
 // the database stores its SHA-256 hash (guests.cookie_token_hash, owner_sessions.token_hash).
 // Retention for the POC: a guest lasts 30 days, an owner 30 days from sign-up
 // (past it the owner cannot sign in or hold sessions), an owner session 7 days.
+// Saving a lost pet extends its owner to at least the pet's retention date.
 import type { Authenticate, CurrentOwner, GetOrCreateGuest, SignOut } from "@/contracts/auth";
 import { credentials, owner, sessionCookie, guestSession } from "@/contracts/auth";
 import { randomToken, hashPassword, verifyPassword, dummyHash, sha256 } from "./password";
@@ -156,7 +157,7 @@ export async function signUpIn(db: Db, request: Request, input: Credentials) {
     // Only the login's unique violation means "login taken"; anything else is a bug.
     const { code, constraint } = error as { code?: string; constraint?: string };
     if (code === "23505" && constraint === "owners_login_key") {
-      throw new AuthError(409, "login_taken", "That login is already registered");
+      throw new AuthError(409, "login_taken", "That username is already taken. Log in, or choose another.");
     }
     throw error;
   }
@@ -177,10 +178,10 @@ export async function signInIn(db: Db, request: Request, input: Credentials) {
     // Burn the same scrypt work as an existing login would, so response timing
     // does not reveal whether a login exists.
     await verifyPassword(password, await dummyHash);
-    throw new AuthError(401, "invalid_credentials", "Wrong login or password");
+    throw new AuthError(401, "invalid_credentials", "Wrong username or password.");
   }
   if (!(await verifyPassword(password, row.password_hash))) {
-    throw new AuthError(401, "invalid_credentials", "Wrong login or password");
+    throw new AuthError(401, "invalid_credentials", "Wrong username or password.");
   }
   return { owner: { id: row.id, login: row.login }, cookie: await startSession(db, request, row.id) };
 }

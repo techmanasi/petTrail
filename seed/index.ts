@@ -9,6 +9,7 @@ import { createIntakeHandlers } from "@/app/api/intake/handlers";
 import { seedDirectory } from "@/app/community/seed-directory";
 import { mapCentre } from "@/app/_components/locationHelpers";
 import { pool } from "@/lib/db/client";
+import { assertLocalDatabase } from "@/lib/db/guard";
 
 export const DEMO_PASSWORD = "demo-pass-123";
 
@@ -39,6 +40,7 @@ const consent = (purpose: "lost_report" | "model_processing") => ({
 });
 
 async function main() {
+  assertLocalDatabase();
   const deferred: Array<() => Promise<void>> = [];
   const intake = createIntakeHandlers({ defer: task => { deferred.push(task); } });
   const url = (path: string) => `http://127.0.0.1${path}`;

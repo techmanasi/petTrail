@@ -22,6 +22,7 @@ services:
       EMBED_URL: ${COMPOSE_EMBED_URL:-http://embed:8100}
       PHOTO_STORAGE_DIR: /app/data/photos
       LLM_FAKE: ${LLM_FAKE:-1}
+      TRUST_PROXY: ${TRUST_PROXY:-}
       GOOGLE_AI_STUDIO_KEY: ${GOOGLE_AI_STUDIO_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

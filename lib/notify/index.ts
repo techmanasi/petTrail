@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import * as webpushModule from "web-push";
 import { delivery, notification } from "@/contracts/notify";
 import type { Notify, ShareLink } from "@/contracts/notify";
+import { isPushEndpoint } from "./push-hosts";
 
 export { delivery, notification, subscription } from "@/contracts/notify";
 export type { Notify, ShareLink } from "@/contracts/notify";
@@ -202,12 +203,14 @@ export const notify: Notify = async (rawInput) => {
   const ownerIds = [...new Set(pendingTargets.map(target => target.ownerId))];
   const subscriptionsResult = await pool.query(
     `SELECT owner_id AS "ownerId", endpoint, p256dh, auth
-     FROM push_subscriptions WHERE owner_id = ANY($1::uuid[])`,
+     FROM push_subscriptions WHERE owner_id = ANY($1::uuid[]) AND retention_until > now()`,
     [ownerIds],
   );
   const byOwner = new Map<string, SubscriptionRow[]>();
   for (const row of subscriptionsResult.rows) {
     const ownerId = String(row.ownerId);
+    // Rows saved before the host list existed are never posted to.
+    if (!isPushEndpoint(String(row.endpoint))) continue;
     const list = byOwner.get(ownerId) ?? [];
     list.push({ endpoint: String(row.endpoint), p256dh: String(row.p256dh), auth: String(row.auth) });
     byOwner.set(ownerId, list);

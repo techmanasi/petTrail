@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
 import type { Pet } from "@/contracts/domain";
+import { MAX_GENERAL_AREA, MAX_PET_NAME, publicTextProblem } from "@/contracts/public-text";
 import { readApiError } from "@/app/_components/apiError";
 import { parseCoordinates } from "@/app/_components/locationHelpers";
 
@@ -76,14 +77,20 @@ export function localDateTimeToIso(localValue: string): string | null {
 
 export function validateLostForm(values: LostFormValues): LostFormErrors {
   const errors: LostFormErrors = {};
+  const nameProblem = publicTextProblem(values.name, "Pet name", MAX_PET_NAME);
   if (!values.name.trim()) {
     errors.name = "Enter your pet's name (use a test name).";
+  } else if (nameProblem) {
+    errors.name = nameProblem;
   }
   if (!values.description.trim()) {
     errors.description = "Describe your pet's colour, size, or markings.";
   }
+  const areaProblem = publicTextProblem(values.generalArea, "General area", MAX_GENERAL_AREA);
   if (!values.generalArea.trim()) {
     errors.generalArea = "Enter a general area or park name.";
+  } else if (areaProblem) {
+    errors.generalArea = areaProblem;
   }
   if (!localDateTimeToIso(values.lastSeenAtLocal)) {
     errors.lastSeenAtLocal = "Choose when your pet was last seen.";

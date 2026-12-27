@@ -7,6 +7,7 @@ import { balance } from "./balance";
 import { extractionRequest, extractionResult } from "./extract";
 import { subscription } from "./notify";
 import { publicPet } from "./public-pet";
+import { publicGeneralArea, publicPetName } from "./public-text";
 import { agentResult, agentStep } from "./agent";
 
 const none = z.undefined();
@@ -21,8 +22,8 @@ function intakeConsents(required: "lost_report" | "sighting_report") {
   return z.array(consent).refine(grants => grants.some(grant => grant.purpose === required),
     `Consent for ${required} is required`);
 }
-const newPet = Pet.pick({ name: true, description: true, species: true, outdoorAccess: true, lastSeen: true, lastSeenAt: true, generalArea: true })
-  .extend({ ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: intakeConsents("lost_report") });
+const newPet = Pet.pick({ description: true, species: true, outdoorAccess: true, lastSeen: true, lastSeenAt: true })
+  .extend({ name: publicPetName, generalArea: publicGeneralArea, ownershipQuestion: nonempty, ownershipAnswer: nonempty, consents: intakeConsents("lost_report") });
 // Multipart fields: metadata is JSON text, file is a single binary part.
 // Validate decoded metadata and the File together before performing any writes.
 const sightingUpload = z.strictObject({

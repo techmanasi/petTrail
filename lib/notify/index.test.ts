@@ -49,6 +49,7 @@ vi.mock("@/lib/db/client", () => {
 });
 
 import { notify, shareLink } from "./index";
+import { isPushEndpoint } from "./push-hosts";
 
 const ids = {
   candidate: "00000000-0000-4000-8000-000000000051",
@@ -81,7 +82,7 @@ describe("N1 notify and share link", () => {
       ownerId: ids.nearbyOwner, roundedLat: 12.3405, roundedLon: 45.6705,
       generalArea: "Paper Park", retentionUntil: "2027-01-31T00:00:00Z",
     }];
-    state.subscriptions = [{ ownerId: ids.owner, endpoint: "https://push.example/abc", p256dh: "key", auth: "auth" }];
+    state.subscriptions = [{ ownerId: ids.owner, endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "key", auth: "auth" }];
     webpush.setVapidDetails.mockClear();
     webpush.sendNotification.mockReset();
     webpush.sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -135,8 +136,8 @@ describe("N1 notify and share link", () => {
     process.env.VAPID_PRIVATE_KEY = "private-test-key";
     process.env.VAPID_SUBJECT = "mailto:test@pettrail.example";
     state.subscriptions = [
-      { ownerId: ids.owner, endpoint: "https://push.example/ok", p256dh: "key1", auth: "auth1" },
-      { ownerId: ids.owner, endpoint: "https://push.example/fail", p256dh: "key2", auth: "auth2" },
+      { ownerId: ids.owner, endpoint: "https://fcm.googleapis.com/fcm/send/ok", p256dh: "key1", auth: "auth1" },
+      { ownerId: ids.owner, endpoint: "https://fcm.googleapis.com/fcm/send/fail", p256dh: "key2", auth: "auth2" },
     ];
     webpush.sendNotification
       .mockResolvedValueOnce({ statusCode: 201 })
@@ -169,7 +170,7 @@ describe("N1 notify and share link", () => {
 
   it("sends nearby alerts only to opted-in home areas", async () => {
     state.subscriptions = [{
-      ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key", auth: "auth",
+      ownerId: ids.nearbyOwner, endpoint: "https://fcm.googleapis.com/fcm/send/near", p256dh: "key", auth: "auth",
     }];
     const result = await notify({ kind: "nearby", petId: ids.pet });
     expect(result).toEqual({ delivered: 0, skipped: 1 });
@@ -197,8 +198,8 @@ describe("N1 notify and share link", () => {
       },
     ];
     state.subscriptions = [
-      { ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key1", auth: "auth1" },
-      { ownerId: "00000000-0000-4000-8000-000000000013", endpoint: "https://push.example/far", p256dh: "key2", auth: "auth2" },
+      { ownerId: ids.nearbyOwner, endpoint: "https://fcm.googleapis.com/fcm/send/near", p256dh: "key1", auth: "auth1" },
+      { ownerId: "00000000-0000-4000-8000-000000000013", endpoint: "https://fcm.googleapis.com/fcm/send/far", p256dh: "key2", auth: "auth2" },
     ];
     const result = await notify({ kind: "nearby", petId: ids.pet });
     expect(result).toEqual({ delivered: 0, skipped: 1 });
@@ -208,7 +209,7 @@ describe("N1 notify and share link", () => {
 
   it("does not send the same nearby alert to an owner twice", async () => {
     state.subscriptions = [{
-      ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key", auth: "auth",
+      ownerId: ids.nearbyOwner, endpoint: "https://fcm.googleapis.com/fcm/send/near", p256dh: "key", auth: "auth",
     }];
     await notify({ kind: "nearby", petId: ids.pet });
     await notify({ kind: "nearby", petId: ids.pet });
@@ -217,5 +218,24 @@ describe("N1 notify and share link", () => {
 
   it("rejects malformed notification requests", async () => {
     await expect(notify({ kind: "candidate", candidateId: "bad" } as never)).rejects.toThrow();
+  });
+
+  it("skips expired subscriptions and addresses outside the push services", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public-test-key";
+    process.env.VAPID_PRIVATE_KEY = "private-test-key";
+    state.subscriptions = [{ ownerId: ids.owner, endpoint: "https://internal.example/hook", p256dh: "key", auth: "auth" }];
+    expect(await notify({ kind: "candidate", candidateId: ids.candidate })).toEqual({ delivered: 0, skipped: 0 });
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+    expect(state.queries.find(query => /FROM push_subscriptions/.test(query.sql))?.sql).toContain("retention_until > now()");
+  });
+});
+
+describe("push service hosts", () => {
+  it("accepts the browser vendors and nothing else", () => {
+    for (const url of ["https://fcm.googleapis.com/fcm/send/a", "https://updates.push.services.mozilla.com/wpush/v2/a",
+      "https://wns2-par02p.notify.windows.com/w/?token=a", "https://web.push.apple.com/a"]) expect(isPushEndpoint(url), url).toBe(true);
+    for (const url of ["http://fcm.googleapis.com/a", "https://fcm.googleapis.com.example.invalid/a", "https://evilpush.apple.com/a",
+      "https://fcm.googleapis.com:8443/a", "https://user@fcm.googleapis.com/a", "https://push.example.com/a", "https://127.0.0.1/a",
+      "nonsense"]) expect(isPushEndpoint(url), url).toBe(false);
   });
 });
