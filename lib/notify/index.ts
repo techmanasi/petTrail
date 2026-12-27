@@ -30,6 +30,7 @@ type Target = {
 type SubscriptionRow = { endpoint: string; p256dh: string; auth: string };
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const NEARBY_RADIUS_METRES = 5_000;
 
 function iso(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
@@ -67,13 +68,37 @@ async function resolvePool(): Promise<PoolLike | null> {
   }
 }
 
+function normalisedArea(value: unknown): string {
+  return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function distanceMetres(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const earthRadius = 6_371_000;
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = toRadians(bLat - aLat);
+  const dLon = toRadians(bLon - aLon);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRadians(aLat)) * Math.cos(toRadians(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+function isNearby(pet: { lat: number; lon: number; generalArea: string }, home: {
+  roundedLat: number; roundedLon: number; generalArea: string;
+}): boolean {
+  const petArea = normalisedArea(pet.generalArea);
+  if (petArea && petArea === normalisedArea(home.generalArea)) return true;
+  if (![home.roundedLat, home.roundedLon].every(Number.isFinite)) return false;
+  return distanceMetres(pet.lat, pet.lon, home.roundedLat, home.roundedLon) <= NEARBY_RADIUS_METRES;
+}
+
 async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Target[]> {
   const result = await pool.query(
     `SELECT c.id AS "candidateId", c.pet_id AS "petId", p.owner_id AS "ownerId",
        p.name, p.species, p.general_area AS "generalArea", p.retention_until AS "retentionUntil"
      FROM match_candidates c
      JOIN pets p ON p.id = c.pet_id
-     WHERE c.id = $1 AND c.decision = 'pending'`,
+     WHERE c.id = $1 AND c.decision = 'pending'
+       AND c.action = 'push' AND c.method = 'photo'`,
     [candidateId],
   );
   const row = result.rows[0];
@@ -92,14 +117,17 @@ async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Ta
 
 async function nearbyTargets(pool: PoolLike, petId: string): Promise<Target[]> {
   const petResult = await pool.query(
-    `SELECT id, owner_id AS "ownerId", species, general_area AS "generalArea", retention_until AS "retentionUntil"
+    `SELECT id, owner_id AS "ownerId", species, lat, lon,
+       general_area AS "generalArea", retention_until AS "retentionUntil"
      FROM pets WHERE id = $1 AND status = 'lost'`,
     [petId],
   );
   const pet = petResult.rows[0];
   if (!pet) return [];
   const homes = await pool.query(
-    `SELECT h.owner_id AS "ownerId", h.retention_until AS "retentionUntil"
+    `SELECT h.owner_id AS "ownerId", h.rounded_lat AS "roundedLat",
+       h.rounded_lon AS "roundedLon", h.general_area AS "generalArea",
+       h.retention_until AS "retentionUntil"
      FROM home_areas h
      JOIN consents c ON c.id = h.consent_id
      WHERE h.owner_id <> $1
@@ -108,14 +136,42 @@ async function nearbyTargets(pool: PoolLike, petId: string): Promise<Target[]> {
        AND c.owner_id = h.owner_id`,
     [String(pet.ownerId)],
   );
-  return homes.rows.map(row => ({
-    ownerId: String(row.ownerId),
-    candidateId: null,
-    petId,
-    retentionUntil: iso(row.retentionUntil),
-    title: "Possible sighting near you",
-    body: `A possible sighting of a ${String(pet.species)} was reported near ${String(pet.generalArea)}. This is not confirmed. Open PetTrail to check.`,
-  }));
+  const petPoint = {
+    lat: Number(pet.lat),
+    lon: Number(pet.lon),
+    generalArea: String(pet.generalArea ?? ""),
+  };
+  return homes.rows
+    .map(row => ({
+      ownerId: String(row.ownerId),
+      candidateId: null,
+      petId,
+      retentionUntil: iso(row.retentionUntil),
+      title: "Possible sighting near you",
+      body: `A possible sighting of a ${String(pet.species)} was reported near ${String(pet.generalArea)}. This is not confirmed. Open PetTrail to check.`,
+    }))
+    .filter((_, index) => {
+      const row = homes.rows[index];
+      return isNearby(petPoint, {
+        roundedLat: Number(row.roundedLat),
+        roundedLon: Number(row.roundedLon),
+        generalArea: String(row.generalArea ?? ""),
+      });
+    });
+}
+
+async function alertAlreadyRecorded(pool: PoolLike, target: Target, kind: string): Promise<boolean> {
+  const result = target.candidateId
+    ? await pool.query(
+      `SELECT 1 FROM alerts WHERE candidate_id = $1 AND owner_id = $2 AND kind = $3 LIMIT 1`,
+      [target.candidateId, target.ownerId, kind],
+    )
+    : await pool.query(
+      `SELECT 1 FROM alerts
+       WHERE owner_id = $1 AND pet_id = $2 AND kind = $3 AND candidate_id IS NULL LIMIT 1`,
+      [target.ownerId, target.petId, kind],
+    );
+  return result.rows.length > 0;
 }
 
 export const notify: Notify = async (rawInput) => {
@@ -134,7 +190,13 @@ export const notify: Notify = async (rawInput) => {
     : await nearbyTargets(pool, input.petId);
   if (targets.length === 0) return delivery.parse({ delivered: 0, skipped: 0 });
 
-  const ownerIds = [...new Set(targets.map(target => target.ownerId))];
+  const pendingTargets: Target[] = [];
+  for (const target of targets) {
+    if (!(await alertAlreadyRecorded(pool, target, input.kind))) pendingTargets.push(target);
+  }
+  if (pendingTargets.length === 0) return delivery.parse({ delivered: 0, skipped: 0 });
+
+  const ownerIds = [...new Set(pendingTargets.map(target => target.ownerId))];
   const subscriptionsResult = await pool.query(
     `SELECT owner_id AS "ownerId", endpoint, p256dh, auth
      FROM push_subscriptions WHERE owner_id = ANY($1::uuid[])`,
@@ -153,7 +215,7 @@ export const notify: Notify = async (rawInput) => {
   let delivered = 0;
   let skipped = 0;
 
-  for (const target of targets) {
+  for (const target of pendingTargets) {
     const subscriptions = byOwner.get(target.ownerId) ?? [];
     let targetDelivered = 0;
     const url = await shareLink(target.petId);
@@ -185,7 +247,8 @@ export const notify: Notify = async (rawInput) => {
 
     await pool.query(
       `INSERT INTO alerts (id, owner_id, candidate_id, pet_id, kind, status, created_at, retention_until)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT DO NOTHING`,
       [
         randomUUID(), target.ownerId, target.candidateId, target.petId, input.kind,
         targetDelivered > 0 ? "delivered" : "skipped",

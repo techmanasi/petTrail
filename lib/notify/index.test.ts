@@ -20,7 +20,19 @@ vi.mock("@/lib/db/client", () => {
   const query = vi.fn(async (sql: string, values?: unknown[]) => {
     state.queries.push({ sql, values });
     if (/FROM match_candidates c/.test(sql)) {
-      return { rows: state.candidateRow ? [state.candidateRow] : [], rowCount: state.candidateRow ? 1 : 0 };
+      const row = state.candidateRow;
+      const allowed = row
+        && (!sql.includes("action = 'push'") || row.action === "push")
+        && (!sql.includes("method = 'photo'") || row.method === "photo");
+      return { rows: allowed ? [row] : [], rowCount: allowed ? 1 : 0 };
+    }
+    if (/^SELECT 1 FROM alerts/.test(sql)) {
+      const matching = state.alerts.some(alert => {
+        if (sql.includes("candidate_id IS NULL")) return alert[2] === null && alert[1] === values?.[0]
+          && alert[3] === values?.[1] && alert[4] === values?.[2];
+        return alert[2] === values?.[0] && alert[1] === values?.[1] && alert[4] === values?.[2];
+      });
+      return { rows: matching ? [{ "?column?": 1 }] : [], rowCount: matching ? 1 : 0 };
     }
     if (/FROM pets WHERE id = \$1 AND status = 'lost'/.test(sql)) {
       return { rows: state.petRow ? [state.petRow] : [], rowCount: state.petRow ? 1 : 0 };
@@ -58,13 +70,17 @@ describe("N1 notify and share link", () => {
     state.alerts = [];
     state.candidateRow = {
       candidateId: ids.candidate, petId: ids.pet, ownerId: ids.owner, name: "Pip",
-      species: "cat", generalArea: "Paper Park", retentionUntil: "2027-01-31T00:00:00Z",
-    };
-    state.petRow = {
-      id: ids.pet, ownerId: ids.owner, species: "cat", generalArea: "Paper Park",
+      species: "cat", generalArea: "Paper Park", action: "push", method: "photo",
       retentionUntil: "2027-01-31T00:00:00Z",
     };
-    state.homes = [{ ownerId: ids.nearbyOwner, retentionUntil: "2027-01-31T00:00:00Z" }];
+    state.petRow = {
+      id: ids.pet, ownerId: ids.owner, species: "cat", lat: 12.34, lon: 45.67,
+      generalArea: "Paper Park", retentionUntil: "2027-01-31T00:00:00Z",
+    };
+    state.homes = [{
+      ownerId: ids.nearbyOwner, roundedLat: 12.3405, roundedLon: 45.6705,
+      generalArea: "Paper Park", retentionUntil: "2027-01-31T00:00:00Z",
+    }];
     state.subscriptions = [{ ownerId: ids.owner, endpoint: "https://push.example/abc", p256dh: "key", auth: "auth" }];
     webpush.setVapidDetails.mockClear();
     webpush.sendNotification.mockReset();
@@ -84,6 +100,22 @@ describe("N1 notify and share link", () => {
     expect(await shareLink(ids.pet)).toBe(`http://localhost:3100/share/${ids.pet}`);
     process.env.APP_URL = "https://pettrail.example/";
     expect(await shareLink(ids.pet)).toBe(`https://pettrail.example/share/${ids.pet}`);
+  });
+
+  it("never pushes a text-only or queued candidate", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public-test-key";
+    process.env.VAPID_PRIVATE_KEY = "private-test-key";
+    for (const candidate of [
+      { action: "queue", method: "text" },
+      { action: "queue", method: "photo" },
+      { action: "push", method: "text" },
+    ]) {
+      state.alerts = [];
+      state.candidateRow = { ...state.candidateRow, ...candidate };
+      expect(await notify({ kind: "candidate", candidateId: ids.candidate })).toEqual({ delivered: 0, skipped: 0 });
+      expect(state.alerts).toHaveLength(0);
+      expect(webpush.sendNotification).not.toHaveBeenCalled();
+    }
   });
 
   it("records an alert and logs a no-op when VAPID keys are unset", async () => {
@@ -123,6 +155,18 @@ describe("N1 notify and share link", () => {
     expect(state.alerts[0][5]).toBe("delivered");
   });
 
+  it("does not push the same candidate alert twice", async () => {
+    process.env.VAPID_PUBLIC_KEY = "public-test-key";
+    process.env.VAPID_PRIVATE_KEY = "private-test-key";
+    const first = await notify({ kind: "candidate", candidateId: ids.candidate });
+    expect(first).toEqual({ delivered: 1, skipped: 0 });
+    expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+    const second = await notify({ kind: "candidate", candidateId: ids.candidate });
+    expect(second).toEqual({ delivered: 0, skipped: 0 });
+    expect(webpush.sendNotification).toHaveBeenCalledTimes(1);
+    expect(state.alerts).toHaveLength(1);
+  });
+
   it("sends nearby alerts only to opted-in home areas", async () => {
     state.subscriptions = [{
       ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key", auth: "auth",
@@ -138,6 +182,36 @@ describe("N1 notify and share link", () => {
     state.alerts = [];
     expect(await notify({ kind: "nearby", petId: ids.pet })).toEqual({ delivered: 0, skipped: 0 });
     expect(state.alerts).toHaveLength(0);
+  });
+
+  it("excludes nearby home areas outside the pet's area and distance", async () => {
+    state.homes = [
+      {
+        ownerId: ids.nearbyOwner, roundedLat: 12.3405, roundedLon: 45.6705,
+        generalArea: "Paper Park North", retentionUntil: "2027-01-31T00:00:00Z",
+      },
+      {
+        ownerId: "00000000-0000-4000-8000-000000000013", roundedLat: 51.5, roundedLon: -0.12,
+        generalArea: "Far Town", retentionUntil: "2027-01-31T00:00:00Z",
+      },
+    ];
+    state.subscriptions = [
+      { ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key1", auth: "auth1" },
+      { ownerId: "00000000-0000-4000-8000-000000000013", endpoint: "https://push.example/far", p256dh: "key2", auth: "auth2" },
+    ];
+    const result = await notify({ kind: "nearby", petId: ids.pet });
+    expect(result).toEqual({ delivered: 0, skipped: 1 });
+    expect(state.alerts).toHaveLength(1);
+    expect(state.alerts[0][1]).toBe(ids.nearbyOwner);
+  });
+
+  it("does not send the same nearby alert to an owner twice", async () => {
+    state.subscriptions = [{
+      ownerId: ids.nearbyOwner, endpoint: "https://push.example/near", p256dh: "key", auth: "auth",
+    }];
+    await notify({ kind: "nearby", petId: ids.pet });
+    await notify({ kind: "nearby", petId: ids.pet });
+    expect(state.alerts).toHaveLength(1);
   });
 
   it("rejects malformed notification requests", async () => {
