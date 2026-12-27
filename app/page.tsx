@@ -80,6 +80,13 @@ export default function Home() {
       </section>
 
       <Link
+        href="/near"
+        style={{ display: "inline-flex", alignItems: "center", minHeight: "var(--touch-min)", fontWeight: 600 }}
+      >
+        Lost pets and sightings near me
+      </Link>
+
+      <Link
         href="/community"
         style={{ display: "inline-flex", alignItems: "center", minHeight: "var(--touch-min)", fontWeight: 600 }}
       >

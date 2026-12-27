@@ -3,6 +3,8 @@ import type { z } from "zod";
 import type { RunAgent } from "@/contracts/agent";
 import { api } from "@/contracts/http";
 import { projectPublicPet } from "@/contracts/public-pet";
+import { MAX_GENERAL_AREA, publicTextProblem } from "@/contracts/public-text";
+import { isNearby } from "@/lib/notify";
 import { UNSURE_REASONS } from "@/contracts/unsure";
 import type { SearchRadius } from "@/contracts/zone";
 import { searchRadius } from "@/lib/zone";
@@ -141,6 +143,54 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json(api.publicPet.response.parse(projectPublicPet(
       { ...pet, exactLocation: pet.share_location ? { lat: Number(pet.lat), lon: Number(pet.lon) } : undefined },
       pet.photos, pet.approved_flyer_text)));
+  });
+
+  const nearMe = async (request: Request) => run(async () => {
+    const { body } = api.nearMe.request.parse({ params: {}, query: {}, body: await bodyJson(request) });
+    // Both ends are rounded to about 1 km, so repeated searches cannot locate a
+    // point an owner chose not to show.
+    const round = (value: unknown) => Number(Number(value).toFixed(2));
+    const here = { roundedLat: round(body.center.lat), roundedLon: round(body.center.lon), generalArea: body.generalArea ?? "" };
+    const close = (row: { lat: unknown; lon: unknown; general_area: string }) =>
+      isNearby({ lat: round(row.lat), lon: round(row.lon), generalArea: row.general_area }, here);
+    const pool = await deps.getPool();
+    const pets = await pool.query(
+      `SELECT id, name, species, description, general_area, attributes, approved_flyer_text, share_location, lat, lon, last_seen_at,
+         ARRAY(SELECT id FROM photos WHERE pet_id = pets.id AND retention_until > now() ORDER BY id) AS photos
+       FROM pets WHERE status = 'lost' AND retention_until > now()
+         AND EXISTS (SELECT 1 FROM owners o WHERE o.id = pets.owner_id AND o.retention_until > now())
+       ORDER BY last_seen_at DESC, id`,
+    );
+    // A sighting belongs to a pet when the owner confirmed it, or the reporter
+    // named that pet and the owner has not answered yet.
+    const sightings = await pool.query(
+      `SELECT link.pet_id, link.confirmed, s.general_area, s.lat, s.lon, s.seen_at
+       FROM sightings s
+       JOIN LATERAL (
+         SELECT c.pet_id, true AS confirmed FROM match_candidates c WHERE c.sighting_id = s.id AND c.decision = 'confirmed'
+         UNION
+         SELECT s.reported_pet_id, false WHERE s.reported_pet_id IS NOT NULL AND s.status <> 'rejected'
+           AND NOT EXISTS (SELECT 1 FROM match_candidates c WHERE c.sighting_id = s.id AND c.pet_id = s.reported_pet_id
+             AND c.decision IN ('confirmed', 'rejected'))
+       ) link ON true
+       WHERE s.retention_until > now() AND s.seen_at > now() - interval '30 days'
+       ORDER BY s.seen_at DESC, s.id`,
+    );
+    const found = pets.rows.flatMap(row => {
+      const lostNear = close(row);
+      const nearby = sightings.rows.filter(s => s.pet_id === row.id && close(s));
+      if (!lostNear && !nearby.length) return [];
+      const pet = projectPublicPet({ id: row.id, name: row.name, species: row.species, generalArea: row.general_area,
+        attributes: row.attributes, description: row.description,
+        exactLocation: row.share_location ? { lat: Number(row.lat), lon: Number(row.lon) } : undefined },
+      row.photos, row.approved_flyer_text);
+      return [{ pet, lastSeenAt: iso(row.last_seen_at), lostNear, sightings: nearby.map(s => ({
+        // A reporter's area is free text, so it is shown only if it holds no contact details.
+        generalArea: publicTextProblem(s.general_area, "Area", MAX_GENERAL_AREA) ? null : s.general_area,
+        seenAt: iso(s.seen_at), confirmed: s.confirmed,
+      })) }];
+    }).slice(0, 50);
+    return json(api.nearMe.response.parse(found));
   });
 
   const editThreshold = async (request: Request, context: Params<{ petId: string }>) => run(async () => {
@@ -295,5 +345,5 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json({ ok: true });
   });
 
-  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, setDescriptionAlerts, markFound, review, confirm, unsure, reject };
+  return { listPets, ownerHq, publicPet, nearMe, editThreshold, setShareLocation, setDescriptionAlerts, markFound, review, confirm, unsure, reject };
 }

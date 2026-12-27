@@ -84,7 +84,7 @@ function distanceMetres(aLat: number, aLon: number, bLat: number, bLon: number):
   return 2 * earthRadius * Math.asin(Math.sqrt(h));
 }
 
-function isNearby(pet: { lat: number; lon: number; generalArea: string }, home: {
+export function isNearby(pet: { lat: number; lon: number; generalArea: string }, home: {
   roundedLat: number; roundedLon: number; generalArea: string;
 }): boolean {
   const petArea = normalisedArea(pet.generalArea);

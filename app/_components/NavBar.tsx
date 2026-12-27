@@ -60,7 +60,7 @@ export function NavBar() {
   }
 
   const close = () => setOpenAt(null);
-  const inMenu = path.startsWith("/pet") || path === "/settings";
+  const inMenu = path.startsWith("/pet") || path === "/settings" || path === "/near";
 
   return (
     <nav ref={nav} className="pt-nav" aria-label="Main">
@@ -75,6 +75,7 @@ export function NavBar() {
         Menu
       </button>
       <div id="pt-nav-menu" className="pt-nav-menu" hidden={!open}>
+        <Link href="/near" onClick={close}>Lost near me</Link>
         {login === undefined && <p role="status">Loading…</p>}
         {login === null && <Link href="/pet" onClick={close}>Log in or sign up</Link>}
         {login && <>

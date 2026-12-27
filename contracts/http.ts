@@ -8,6 +8,7 @@ import { extractionRequest, extractionResult } from "./extract";
 import { subscription } from "./notify";
 import { publicPet } from "./public-pet";
 import { publicGeneralArea, publicPetName } from "./public-text";
+import { nearPet, nearQuery } from "./near";
 import { agentResult, agentStep } from "./agent";
 import { alertSettings, setPause } from "./alerts";
 import { unsureBody } from "./unsure";
@@ -96,6 +97,8 @@ export const api = {
   publicPet: route("GET", "/api/matches/share/:petId", "public", petParams, none, publicPet, "none"),
   editThreshold: route("PATCH", "/api/matches/pets/:petId", "petOwner", petParams, z.strictObject({ falseAlertRate: probability }), ok),
   setDescriptionAlerts: route("PUT", "/api/matches/pets/:petId/description-alerts", "petOwner", petParams, z.strictObject({ alertDescriptionOnly: z.boolean() }), ok),
+  // A POST so the point asked about never appears in a URL or a server log.
+  nearMe: route("POST", "/api/matches/near", "public", empty, nearQuery, z.array(nearPet)),
   setShareLocation: route("PUT", "/api/matches/pets/:petId/location", "petOwner", petParams, z.strictObject({ shareLocation: z.boolean() }), ok),
   markFound: route("POST", "/api/matches/pets/:petId/found", "petOwner", petParams, none, ok, "none"),
   review: route("GET", "/api/matches/:candidateId", "petOwner", candidateParams, none,

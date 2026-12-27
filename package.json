@@ -15,6 +15,7 @@
     "e2e": "playwright test",
     "db:migrate": "tsx db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env.example --env-file-if-exists=.env seed/index.ts",
+    "seed:community": "node scripts/seed-community.mjs",
     "db:reset": "tsx --env-file-if-exists=.env.example --env-file-if-exists=.env db/migrate.ts --reset && npm run db:seed"
   },
   "dependencies": {

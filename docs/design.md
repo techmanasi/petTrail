@@ -65,7 +65,7 @@ Display sizes: screen title 44–60 px; "Lost" masthead 88 px; section heading 2
 | Agent step | Mono time, blue tool name, one plain sentence of result |
 | Message bubble | 2 px border; own messages yellow on the right, others white on the left |
 | Bottom navigation | On every screen: Home, Report lost, Saw an animal, Menu. The current item is inverted and underlined. Hidden in print |
-| Menu | Hamburger button in the bar: signed-in name, My account and pets, Settings, Log out; or Log in or sign up. Escape closes it |
+| Menu | Hamburger button in the bar: Lost near me, signed-in name, My account and pets, Settings, Log out; or Log in or sign up. Escape closes it |
 | Notifications card | On Owner HQ, Settings and Nearby alerts: what an alert is for, then "Allow notifications" or "Turn off on this device". The browser is asked only when the button is pressed |
 | Location picker | "Use my location" button, place search, small map where tapping drops a pin that can be dragged, chosen point in words, and coordinate fields as fallback |
 
@@ -85,6 +85,7 @@ The status is always written in words as well as shown by colour.
 | Community | Directory of volunteers, clinics and shelters; nearby alerts opt-in; report abuse | No phone numbers or addresses; contact goes through the relay. Alerts are off until consent; the home point is rounded before saving |
 | Settings | For signed-in owners: two alert sections (sightings of my pets, lost pets near me), each with the current state, "Turn alerts on" and pause chips for 1 hour, 6 hours, 12 hours, 1 day and Always | Reached from My pets and Nearby alerts. A pause applies to all the owner's pets; sightings still appear in Owner HQ |
 | Terms | Plain statement that images are kept and used to train models, that removing only hides, and that this cannot be withdrawn | Linked from the consent section and wherever a photo can be added |
+| Lost near me | Pets lost, or sighted, within about 5 km: public description, owner photo, area names and times. Sightings say "Confirmed" or "Possible, not confirmed" | No account needed. No coordinates, sighting photos, notes or contacts. Rejected sightings are left out |
 | My pets | Log in or sign up, then the owner's pets with their status | Primary action reports a lost pet |
 
 Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited". "Remove listing" also asks for confirmation, then returns to My pets. While lost, the owner can show or hide the exact location, with the same warning.
