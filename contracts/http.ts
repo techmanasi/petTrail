@@ -10,6 +10,7 @@ import { publicPet } from "./public-pet";
 import { publicGeneralArea, publicPetName } from "./public-text";
 import { agentResult, agentStep } from "./agent";
 import { alertSettings, setPause } from "./alerts";
+import { unsureBody } from "./unsure";
 
 const none = z.undefined();
 const empty = z.strictObject({});
@@ -40,7 +41,9 @@ const sightingView = z.discriminatedUnion("decision", [
   evidence.extend({ decision: z.enum(["pending", "rejected"]), location: coarsePoint }),
   evidence.extend({ decision: z.literal("confirmed"), location: point }),
 ]);
-const review = z.strictObject({ id, petId: id, sighting: sightingView, score: probability, method: z.enum(["text", "photo"]), rank: z.int().min(1).max(5) });
+const review = z.strictObject({ id, petId: id, sighting: sightingView, score: probability, method: z.enum(["text", "photo"]), rank: z.int().min(1).max(5),
+  // Set when the owner answered "Not sure"; the decision stays pending.
+  unsureReason: z.string().optional() });
 const reviewPet = Pet.pick({ id: true, name: true, species: true, description: true, generalArea: true })
   .extend({ photoIds: z.array(id) });
 const diary = z.strictObject({ pet: Pet, candidates: z.array(review), radiusMetres: z.number().nonnegative().nullable(),
@@ -94,6 +97,7 @@ export const api = {
   review: route("GET", "/api/matches/:candidateId", "petOwner", candidateParams, none,
     review.extend({ pet: reviewPet, ownershipQuestion: nonempty }), "none"),
   confirm: route("POST", "/api/matches/:candidateId/confirm", "petOwner", candidateParams, z.strictObject({ answer: nonempty }), review),
+  unsure: route("POST", "/api/matches/:candidateId/unsure", "petOwner", candidateParams, unsureBody, ok),
   reject: route("POST", "/api/matches/:candidateId/reject", "petOwner", candidateParams, none, ok, "none"),
   // B4 relay. Private-link exchange sets an HttpOnly thread-scoped cookie.
   openThread: route("POST", "/api/relay/access", "public", empty, z.strictObject({ token: nonempty }), z.strictObject({ threadId: id })),

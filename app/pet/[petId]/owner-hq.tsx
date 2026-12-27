@@ -33,7 +33,9 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const candidates = sortBySeenAt(data.candidates);
   // The map follows a reunion marked on this screen; memoised so it only redraws then.
   const mapData = useMemo(() => status === data.pet.status ? data : { ...data, pet: { ...data.pet, status } }, [data, status]);
-  const pending = reunited ? undefined : candidates.find(c => c.sighting.decision === "pending");
+  const open = candidates.filter(c => c.sighting.decision === "pending");
+  // A sighting the owner has not looked at comes before one marked "Not sure".
+  const pending = reunited ? undefined : open.find(c => !c.unsureReason) ?? open[0];
   async function update(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (busy) return;
@@ -98,11 +100,11 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
     <SearchMap data={mapData} candidates={candidates} />
     <h2 className="pt-heading">Search diary</h2>
     {candidates.length === 0 && <p>No sightings yet.</p>}
-    {candidates.map(({ id, sighting }, index) => <DiaryEntry key={id} number={index + 1}
+    {candidates.map(({ id, sighting, unsureReason }, index) => <DiaryEntry key={id} number={index + 1}
       time={new Date(sighting.seenAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
       area={sighting.generalArea} description={sighting.description || "Photo sighting"}
       status={sighting.decision === "pending" ? "waiting" : sighting.decision}
-      statusLabel={reunited && sighting.decision === "pending" ? "Not checked" : undefined}
+      statusLabel={sighting.decision !== "pending" ? undefined : reunited ? "Not checked" : unsureReason ? `Not sure: ${unsureReason}` : undefined}
       action={!reunited && sighting.decision === "pending" && <Link className="pt-btn pt-btn-secondary" href={`/match/${id}`}>Check sighting #{index + 1}</Link>} />)}
     <OwnerMessages sightingIds={candidates.map(c => c.sighting.id)} />
     <h2 className="pt-heading">Share</h2>

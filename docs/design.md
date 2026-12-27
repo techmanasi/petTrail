@@ -75,7 +75,7 @@ The status is always written in words as well as shown by colour.
 | Report a sighting | Optional photo, what, where, when | No account needed. Test data only; no people or number plates |
 | Sent: message the owner | Confirmation, messages with Yes and No replies, messages left, sign-up prompt | See below |
 | Owner HQ | Pet header, map with ring and trail, search diary, "Check sighting" | The zone moves only on a confirmed sighting |
-| Check a match | Owner's photo and sighting photo side by side, caution note, ownership question, "Yes, that's Miso" and "Not my cat" | Contact details are not shared before the ownership check |
+| Check a match | Owner's photo and sighting photo side by side, caution note, ownership question, "Yes, that's Miso", "Not my cat" and "Not sure" (reasons: image not clear, vague description, other; the sighting stays open) | Contact details are not shared before the ownership check. "Back to Owner HQ" sits at the top |
 | Agent log and share | Timed agent steps, QR preview, "Print flyer with QR" | The agent suggests; only the owner confirms |
 | Printable flyer | A4 sheet of four cut-out flyers with dashed cut lines | See below |
 | Community | Directory of volunteers, clinics and shelters; nearby alerts opt-in; report abuse | No phone numbers or addresses; contact goes through the relay. Alerts are off until consent; the home point is rounded before saving |

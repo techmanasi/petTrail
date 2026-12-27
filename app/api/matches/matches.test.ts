@@ -88,6 +88,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(repeated.status).toBe(409);
   });
 
+  it("keeps a \"Not sure\" match open and records why", async () => {
+    const apiHandlers = handlers();
+    const answer = (body: unknown) => apiHandlers.unsure(ownerRequest("http://test", "POST", body), context());
+    expect((await answer({ reason: "other" })).status).toBe(400);
+    expect((await answer({ reason: "image" })).status).toBe(200);
+    const review = await (await apiHandlers.review(ownerRequest(), context())).json();
+    expect(review).toMatchObject({ unsureReason: "Image not clear", sighting: { decision: "pending" } });
+    expect((await answer({ reason: "other", note: "Tail is hidden" })).status).toBe(200);
+    expect((await (await apiHandlers.review(ownerRequest(), context())).json()).unsureReason).toBe("Tail is hidden");
+    await apiHandlers.reject(ownerRequest("http://test", "POST"), context());
+    expect((await answer({ reason: "image" })).status).toBe(409);
+  });
+
   it("shows the exact location only after the owner chooses to share it", async () => {
     const apiHandlers = handlers();
     const petContext = () => ({ params: Promise.resolve({ petId }) });

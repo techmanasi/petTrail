@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { RunAgent } from "@/contracts/agent";
 import { api } from "@/contracts/http";
 import { projectPublicPet } from "@/contracts/public-pet";
+import { UNSURE_REASONS } from "@/contracts/unsure";
 import type { SearchRadius } from "@/contracts/zone";
 import { searchRadius } from "@/lib/zone";
 import { dispatch } from "@/lib/pipeline";
@@ -26,7 +27,7 @@ const defaults: MatchesDependencies = {
 };
 const petColumns = `id, owner_id, name, species, outdoor_access, description, attributes, last_seen_at, lat, lon,
   general_area, status, false_alert_rate, retention_until`;
-const reviewColumns = `mc.id, mc.pet_id, mc.sighting_id, mc.score, mc.rank, mc.method, mc.decision,
+const reviewColumns = `mc.id, mc.pet_id, mc.sighting_id, mc.score, mc.rank, mc.method, mc.decision, mc.unsure_reason,
   s.description, s.general_area, s.seen_at, s.lat, s.lon, pet.owner_id, pet.name AS pet_name, pet.species AS pet_species,
   pet.description AS pet_description, pet.general_area AS pet_general_area, pet.ownership_question, pet.ownership_answer_hash,
   ARRAY(SELECT id FROM photos sp WHERE sp.sighting_id = s.id ORDER BY sp.id) AS sighting_photo_ids,
@@ -38,7 +39,7 @@ function projectReview(row: Record<string, unknown>): Omit<Review, "pet" | "owne
   const lon = Number(row.lon);
   return {
     id: String(row.id), petId: String(row.pet_id), score: Number(row.score), method: row.method as "text" | "photo",
-    rank: Number(row.rank), sighting: {
+    rank: Number(row.rank), ...(row.unsure_reason ? { unsureReason: String(row.unsure_reason) } : {}), sighting: {
       id: String(row.sighting_id), description: String(row.description), generalArea: String(row.general_area),
       seenAt: iso(row.seen_at as Date), photoIds: (row.sighting_photo_ids as string[]).map(String), decision,
       location: decision === "confirmed" ? { lat, lon } : { lat: rounded(lat), lon: rounded(lon) },
@@ -235,6 +236,19 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json(api.confirm.response.parse(projectReview(row)));
   });
 
+  const unsure = async (request: Request, context: Params<{ candidateId: string }>) => run(async () => {
+    const input = api.unsure.request.parse({ params: await context.params, query: {}, body: await bodyJson(request) });
+    const owner = await requireOwner(request, deps.auth);
+    const pool = await deps.getPool();
+    const row = await loadReview(pool, input.params.candidateId);
+    assertCandidateOwner(row, owner.id);
+    const { reason, note } = input.body;
+    const saved = await pool.query("UPDATE match_candidates SET unsure_reason = $2 WHERE id = $1 AND decision = 'pending' RETURNING id",
+      [input.params.candidateId, reason === "other" ? note : UNSURE_REASONS[reason]]);
+    if (!saved.rowCount) throw new HttpError(409, "decision_conflict", "This possible match has already been decided.");
+    return json({ ok: true });
+  });
+
   const reject = async (request: Request, context: Params<{ candidateId: string }>) => run(async () => {
     const input = api.reject.request.parse({ params: await context.params, query: {}, body: undefined });
     const owner = await requireOwner(request, deps.auth);
@@ -262,5 +276,5 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     return json({ ok: true });
   });
 
-  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, markFound, review, confirm, reject };
+  return { listPets, ownerHq, publicPet, editThreshold, setShareLocation, markFound, review, confirm, unsure, reject };
 }
