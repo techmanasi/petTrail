@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 import type { ApiResponse } from "@/contracts/http";
 import { Screen } from "@/ui";
 import { buildPrivateLinkUrl } from "@/app/sighting/helpers";

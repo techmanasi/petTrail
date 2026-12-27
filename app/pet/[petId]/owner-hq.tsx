@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
 import { DiaryEntry, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
@@ -16,11 +17,13 @@ export function OwnerHq({ petId }: { petId: string }) {
 
 export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const { pet } = data;
+  const router = useRouter();
   const [status, setStatus] = useState(pet.status);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [confirmingFound, setConfirmingFound] = useState(false);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [rateError, setRateError] = useState("");
   const lost = status === "lost";
   const reunited = status === "reunited" || status === "found";
@@ -54,6 +57,17 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
     } catch {
       setError("Could not save your change. Try again.");
     } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    setBusy(true);
+    setError("");
+    try {
+      await requestOwner(api.deletePet, pet.id);
+      router.push("/pet");
+    } catch {
+      setError("Could not remove the listing. Try again.");
       setBusy(false);
     }
   }
@@ -92,6 +106,12 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       <p style={{ margin: 0, fontWeight: 600 }}>Is {pet.name} home? This closes the search, the share page and the flyer.</p>
       <PrimaryButton disabled={busy} onClick={() => update()}>Yes, {pet.name} is home</PrimaryButton>
       <SecondaryButton disabled={busy} onClick={() => setConfirmingFound(false)}>Keep searching</SecondaryButton>
+    </section>}
+    {!confirmingRemove && <SecondaryButton disabled={busy} onClick={() => setConfirmingRemove(true)}>Remove listing</SecondaryButton>}
+    {confirmingRemove && <section className="pt-stack" aria-label="Confirm removal" style={{ border: "var(--border-width) solid var(--ink)", backgroundColor: "var(--field)", padding: "12px" }}>
+      <p style={{ margin: 0, fontWeight: 600 }}>Remove {pet.name}’s listing? It leaves your pets, the share page and matching. You cannot undo this.</p>
+      <PrimaryButton disabled={busy} onClick={() => void remove()}>Yes, remove listing</PrimaryButton>
+      <SecondaryButton disabled={busy} onClick={() => setConfirmingRemove(false)}>Keep listing</SecondaryButton>
     </section>}
     <Link className="pt-btn pt-btn-secondary" href="/pet">All my pets</Link>
     {message && <p role="status">{message}</p>}

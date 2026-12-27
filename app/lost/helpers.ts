@@ -1,3 +1,4 @@
+import { TERMS_NOTICE_VERSION } from "@/contracts/terms";
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
 import type { Pet } from "@/contracts/domain";
@@ -13,7 +14,7 @@ export type CreatePetBody = ApiRequest<"createPet">["body"];
 export type PetSpecies = Pet["species"];
 export type OutdoorAccess = Pet["outdoorAccess"];
 
-export const LOST_NOTICE_VERSION = "2";
+export const LOST_NOTICE_VERSION = TERMS_NOTICE_VERSION;
 export const PHOTO_SLOTS = [
   { key: "face", label: "Face" },
   { key: "side", label: "Side" },

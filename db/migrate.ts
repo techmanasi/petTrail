@@ -34,7 +34,7 @@ async function migrate(pool: Pool) {
       console.info("Applied", name);
     }
     if (process.argv.includes("--reset")) {
-      await client.query("TRUNCATE owners, guests, owner_sessions, consents, pets, sightings, photos, match_candidates, directory, relay_threads, messages, message_balances, report_credits, alerts, push_subscriptions, home_areas, abuse_reports, agent_runs, agent_steps");
+      await client.query("TRUNCATE owners_all, guests, owner_sessions, consents, pets_all, sightings_all, photos_all, match_candidates, directory, relay_threads_all, messages, message_balances, report_credits, alerts, push_subscriptions, home_areas, abuse_reports, agent_runs, agent_steps");
     }
     await client.query("COMMIT");
     console.info("Database migrations committed.");

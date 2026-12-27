@@ -64,7 +64,3 @@ export async function removePhoto(path: string) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
 }
-
-export async function removePhotos(paths: string[]) {
-  await Promise.all(paths.map(removePhoto));
-}

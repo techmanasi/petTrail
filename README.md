@@ -42,6 +42,8 @@ Put values in `.env`, which is never committed. `.env.example` lists the common 
 | `DATABASE_URL` | Postgres with pgvector |
 | `EMBED_URL` | Embedding service |
 | `PHOTO_STORAGE_DIR` | Uploaded photos |
+| `TRAINING_BUCKET`, `AWS_REGION` | S3 bucket for the training copy of each image |
+| `TRAINING_DIR` | Local folder used for that copy when no bucket is set |
 | `NEXT_PUBLIC_MAP_CENTER` | City an empty map opens on, `lat,lon`; read at build time |
 | `LLM_FAKE` | `1` runs offline with deterministic stand-ins for the models |
 | `GOOGLE_AI_STUDIO_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | Model providers; models are chosen in `config/models.json` |
@@ -76,6 +78,7 @@ A report sent from "Saw an animal" on the home page names no pet: it can still b
 
 ## Known limits
 
+- **Nothing is hard-deleted.** Removed accounts, reports, photos and messages are hidden, not erased, and training copies are never removed. This needs legal review before real people use the app.
 - **Test data only.** Nothing technically stops someone uploading a real photo. The demo passwords are public, so never seed a copy that holds anything else.
 - **Accuracy is not shown by the demo.** The sample sighting photo is one of Miso's own seeded photos, so it scores as very similar. Benchmark figures are under `spikes/`.
 - **Offline models** (`LLM_FAKE=1`) read only simple words for species, colour, markings and size.

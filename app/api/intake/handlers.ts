@@ -16,7 +16,8 @@ import { extract } from "@/lib/extract";
 import { matchPhoto } from "@/lib/match/photo";
 import { matchText } from "@/lib/match/text";
 import { currentOwner, getOrCreateGuest, signIn, signOut, signUp } from "@/lib/auth";
-import { getEmbedding, photoPath, removePhoto, removePhotos, sanitizePhoto } from "./photos";
+import { getEmbedding, photoPath, removePhoto, sanitizePhoto } from "./photos";
+import { acceptedTerms, keepTrainingCopy } from "./training";
 import {
   afterResponse, bodyJson, bodyMultipart, dispatchSafely, expireCookie, getDefaultPool, hasProcessingConsent, hashAnswer, hashToken, HttpError, iso, json, Params,
   petFromRow, PET_RETENTION_MS, photoMultipart, reporter, requireOwner, retentionDate, run, setSessionCookie, type AuthDependencies,
@@ -119,26 +120,8 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     api.deleteAccount.request.parse({ params: {}, query: {}, body: undefined });
     const owner = await requireOwner(request, deps.auth);
     const pool = await deps.getPool();
-    const transaction = await pool.connect();
-    let paths: string[];
-    try {
-      await transaction.query("BEGIN");
-      paths = (await transaction.query(
-        `SELECT p.id FROM photos p
-         LEFT JOIN pets pet ON pet.id = p.pet_id
-         LEFT JOIN sightings s ON s.id = p.sighting_id
-         LEFT JOIN guests g ON g.id = s.guest_id
-         WHERE pet.owner_id = $1 OR s.owner_id = $1 OR g.owner_id = $1`, [owner.id],
-      )).rows.map(row => photoPath(row.id));
-      await transaction.query("DELETE FROM owners WHERE id = $1", [owner.id]);
-      await transaction.query("COMMIT");
-    } catch (error) {
-      await transaction.query("ROLLBACK");
-      throw error;
-    } finally {
-      transaction.release();
-    }
-    await removePhotos(paths);
+    // Marks the account and everything in it; photo files stay (db/migrations/005).
+    await pool.query("DELETE FROM owners WHERE id = $1", [owner.id]);
     const response = json({ ok: true });
     expireCookie(response, "pettrail_session");
     return expireCookie(response, "pettrail_guest");
@@ -206,9 +189,7 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const owner = await requireOwner(request, deps.auth);
     const pool = await deps.getPool();
     await assertPetOwner(pool, input.params.petId, owner.id);
-    const paths = (await pool.query("SELECT id FROM photos WHERE pet_id = $1", [input.params.petId])).rows.map(row => photoPath(row.id));
     await pool.query("DELETE FROM pets WHERE id = $1 AND owner_id = $2", [input.params.petId, owner.id]);
-    await removePhotos(paths);
     return json({ ok: true });
   });
 
@@ -220,6 +201,14 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const identity: Reporter = { kind: "owner", id: owner.id, cookie: null };
     const processingConsent = await hasProcessingConsent(pool, identity);
     const photo = await sanitizePhoto(input.body.file, randomUUID());
+    if (await acceptedTerms(pool, identity)) {
+      try {
+        await keepTrainingCopy(photo.id, photo.bytes);
+      } catch (error) {
+        await removePhoto(photo.path);
+        throw error;
+      }
+    }
     const embedding = processingConsent ? await getEmbedding(photo, input.body.metadata.crop, deps.fetch) : null;
     const { retention_until: retentionUntil, description } =
       (await pool.query("SELECT retention_until, description FROM pets WHERE id = $1", [input.params.petId])).rows[0];
@@ -377,9 +366,7 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
     const existing = await sameReporter(pool, identity, input.params.sightingId);
     if (existing === null) throw new HttpError(404, "not_found", "Sighting not found.");
     if (!existing) throw new HttpError(403, "forbidden", "You did not report this sighting.");
-    const paths = (await pool.query("SELECT id FROM photos WHERE sighting_id = $1", [input.params.sightingId])).rows.map(row => photoPath(row.id));
     await pool.query("DELETE FROM sightings WHERE id = $1", [input.params.sightingId]);
-    await removePhotos(paths);
     return setSessionCookie(json({ ok: true }), identity.cookie);
   });
 
@@ -399,7 +386,6 @@ export function createIntakeHandlers(overrides: Partial<Omit<IntakeDependencies,
       : row.guest_id === identity.id;
     if (!allowed) throw new HttpError(403, "forbidden", "You did not upload this photo.");
     await pool.query("DELETE FROM photos WHERE id = $1", [input.params.photoId]);
-    await removePhoto(photoPath(input.params.photoId));
     return setSessionCookie(json({ ok: true }), identity.cookie);
   });
 

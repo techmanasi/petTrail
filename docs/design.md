@@ -80,10 +80,10 @@ The status is always written in words as well as shown by colour.
 | Printable flyer | A4 sheet of four cut-out flyers with dashed cut lines | See below |
 | Community | Directory of volunteers, clinics and shelters; nearby alerts opt-in; report abuse | No phone numbers or addresses; contact goes through the relay. Alerts are off until consent; the home point is rounded before saving |
 | Settings | For signed-in owners: two alert sections (sightings of my pets, lost pets near me), each with the current state, "Turn alerts on" and pause chips for 1 hour, 6 hours, 12 hours, 1 day and Always | Reached from My pets and Nearby alerts. A pause applies to all the owner's pets; sightings still appear in Owner HQ |
-| Terms | Plain statement that images are used to train models and that this cannot be withdrawn | Linked from the consent section and wherever a photo can be added |
+| Terms | Plain statement that images are kept and used to train models, that removing only hides, and that this cannot be withdrawn | Linked from the consent section and wherever a photo can be added |
 | My pets | Log in or sign up, then the owner's pets with their status | Primary action reports a lost pet |
 
-Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited".
+Owner HQ also lists message threads (owner labelled "You", the other side "Finder"; no contact details), links to the log, share page and flyer while the pet is lost, and asks for confirmation before marking a pet as found, after which it shows "Reunited". "Remove listing" also asks for confirmation, then returns to My pets.
 
 Flow: report a sighting → sent and messages. Owner: HQ → check a match → HQ. Agent log → printable flyer.
 

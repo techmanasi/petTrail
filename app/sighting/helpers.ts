@@ -1,3 +1,4 @@
+import { TERMS_NOTICE_VERSION } from "@/contracts/terms";
 import { z } from "zod";
 import type { ApiRequest, ApiResponse } from "@/contracts/http";
 import { readApiError } from "@/app/_components/apiError";
@@ -12,7 +13,7 @@ export type GuestBalance = ApiResponse<"getBalance">;
 export type PublicPet = ApiResponse<"publicPet">;
 export type SightingConsent = ApiRequest<"reportSighting">["body"]["metadata"]["consents"][number];
 
-export const SIGHTING_NOTICE_VERSION = "2";
+export const SIGHTING_NOTICE_VERSION = TERMS_NOTICE_VERSION;
 
 export interface SightingFormValues {
   description: string;
