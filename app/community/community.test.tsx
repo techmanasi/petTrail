@@ -142,7 +142,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("community HTTP database integra
   });
 
   it("refuses another owner's subscription and bad push addresses", async () => {
-    const body = { endpoint: `https://push.example.com/${randomUUID()}`, keys: { p256dh: "p", auth: "a" } };
+    const body = { endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUID()}`, keys: { p256dh: "p", auth: "a" } };
     expect((await api().subscribe(request(body))).status).toBe(401);
     const created = await api().subscribe(request(body, { owner: ownerId }));
     expect(created.status).toBe(201);
@@ -150,7 +150,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("community HTTP database integra
     expect((await api().subscribe(request(body, { owner: otherId }))).status).toBe(409);
     expect((await api().unsubscribe(request(undefined, { owner: otherId }, "DELETE"), context(id))).status).toBe(403);
     expect((await one("SELECT owner_id FROM push_subscriptions WHERE id = $1", [id])).owner_id).toBe(ownerId);
-    for (const endpoint of ["http://push.example.com/a", "https://localhost/a", "https://127.0.0.1/a", "https://[::1]/a", "https://db.internal/a"]) {
+    for (const endpoint of ["http://push.example.com/a", "https://localhost/a", "https://127.0.0.1/a", "https://[::1]/a", "https://db.internal/a", "https://push.example.com/a"]) {
       expect((await api().subscribe(request({ ...body, endpoint }, { owner: ownerId }))).status, endpoint).toBe(400);
     }
     expect((await api().unsubscribe(request(undefined, { owner: ownerId }, "DELETE"), context(id))).status).toBe(200);

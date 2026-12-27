@@ -294,6 +294,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("intake HTTP database integratio
     const expired = await handlers.readPhoto(new Request("http://test/photo", { headers: { "x-test-guest": guestId } }), context);
     expect(expired.status).toBe(404);
   });
+  it("keeps the owner account for as long as the pet, and hides both once either expires", async () => {
+    const handlers = dependencies();
+    const petId = await createPet(handlers);
+    const dates = (await pool.query(
+      "SELECT o.retention_until AS account, p.retention_until AS pet FROM pets p JOIN owners o ON o.id = p.owner_id WHERE p.id = $1", [petId],
+    )).rows[0];
+    expect(dates.account).toEqual(dates.pet);
+
+    const uploadForm = new FormData();
+    uploadForm.set("metadata", "{}");
+    uploadForm.set("file", await jpeg());
+    const uploaded = await handlers.addPetPhoto(new Request("http://test/photos", {
+      method: "POST", headers: { "x-test-owner": ownerId }, body: uploadForm,
+    }), { params: Promise.resolve({ petId }) });
+    expect(uploaded.status).toBe(201);
+    const { id: photoId } = await uploaded.json();
+    const read = () => handlers.readPhoto(new Request("http://test/photo", { headers: { "x-test-guest": guestId } }),
+      { params: Promise.resolve({ photoId }) });
+    expect((await read()).status).toBe(200);
+
+    for (const [table, id] of [["pets", petId], ["owners", ownerId]]) {
+      await pool.query(`UPDATE ${table} SET retention_until = now() - interval '1 second' WHERE id = $1`, [id]);
+      expect((await read()).status, table).toBe(404);
+      expect((await handlers.reportSighting(sightingRequest(randomUUID(), petId))).status, table).toBe(404);
+      await pool.query(`UPDATE ${table} SET retention_until = $2 WHERE id = $1`, [id, dates.pet]);
+    }
+  });
+
   it("answers a sighting without waiting for the agent run, and logs its failure", async () => {
     const petId = await createPet();
     const tasks: Array<() => Promise<void>> = [];

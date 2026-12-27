@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import { api } from "@/contracts/http";
 import { id as uuid } from "@/contracts/domain";
 import { currentOwner, getOrCreateGuest } from "@/lib/auth";
+import { isPushEndpoint } from "@/lib/notify/push-hosts";
 import {
   bodyJson, DAY_MS, getDefaultPool, hashToken, HttpError, json, type Params, reporter, type Reporter, requireOwner, run,
   setSessionCookie, type AuthDependencies,
@@ -43,15 +44,8 @@ function tooLong(value: string, limit: number) {
   if (value.length > limit) throw new HttpError(400, "too_long", `Use ${limit} characters or fewer.`);
 }
 
-/** The server later posts to this URL, so only a public HTTPS host name is accepted. */
 function assertPushEndpoint(endpoint: string) {
-  const url = new URL(endpoint);
-  const host = url.hostname.toLowerCase();
-  const isPublicName = host.includes(".") && !/^[\d.]+$/.test(host) && !host.startsWith("[")
-    && !/\.(local|internal|localhost)\.?$/.test(host);
-  if (url.protocol !== "https:" || url.username || url.password || !isPublicName) {
-    throw new HttpError(400, "invalid_endpoint", "That push address is not accepted.");
-  }
+  if (!isPushEndpoint(endpoint)) throw new HttpError(400, "invalid_endpoint", "That push address is not accepted.");
 }
 
 async function assertMayReport(db: PoolClient, identity: Reporter, target: { kind: "pet" | "sighting" | "message"; id: string }) {
@@ -169,7 +163,7 @@ export function createCommunityHandlers(overrides: Partial<Dependencies> = {}) {
     const subscriptionId = await transact(pool, async db => {
       await lockReporter(db, { kind: "owner", id: owner.id, cookie: null });
       const count = await db.query(
-        "SELECT COUNT(*)::int AS count FROM push_subscriptions WHERE owner_id = $1 AND endpoint <> $2", [owner.id, endpoint],
+        "SELECT COUNT(*)::int AS count FROM push_subscriptions WHERE owner_id = $1 AND endpoint <> $2 AND retention_until > now()", [owner.id, endpoint],
       );
       if (count.rows[0].count >= SUBSCRIPTIONS_PER_OWNER) throw new HttpError(429, "rate_limited", "Too many devices are subscribed.");
       // The WHERE clause stops one owner taking over another owner's subscription.

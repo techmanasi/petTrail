@@ -26,13 +26,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
   afterAll(async () => { await pool.end(); });
   beforeEach(async () => {
     dispatch.mockClear();
-    ownerId = (await pool.query("INSERT INTO owners (login, password_hash, retention_until) VALUES ($1, 'fixture', now()) RETURNING id", [`owner-${randomUUID()}@example.invalid`])).rows[0].id;
-    secondOwnerId = (await pool.query("INSERT INTO owners (login, password_hash, retention_until) VALUES ($1, 'fixture', now()) RETURNING id", [`second-${randomUUID()}@example.invalid`])).rows[0].id;
+    ownerId = (await pool.query("INSERT INTO owners (login, password_hash, retention_until) VALUES ($1, 'fixture', now() + interval '1 day') RETURNING id", [`owner-${randomUUID()}@example.invalid`])).rows[0].id;
+    secondOwnerId = (await pool.query("INSERT INTO owners (login, password_hash, retention_until) VALUES ($1, 'fixture', now() + interval '1 day') RETURNING id", [`second-${randomUUID()}@example.invalid`])).rows[0].id;
     guestId = (await pool.query("INSERT INTO guests (cookie_token_hash, retention_until) VALUES ($1, now()) RETURNING id", [randomUUID()])).rows[0].id;
     petId = (await pool.query(
       `INSERT INTO pets (owner_id, name, species, outdoor_access, description, attributes, last_seen_at, lat, lon,
          general_area, ownership_question, ownership_answer_hash, retention_until)
-       VALUES ($1, 'Fixture pet', 'cat', 'indoor', 'Private description', $2, now(), $3, $4, 'Test area', 'Test question?', $5, now())
+       VALUES ($1, 'Fixture pet', 'cat', 'indoor', 'Private description', $2, now(), $3, $4, 'Test area', 'Test question?', $5, now() + interval '1 day')
        RETURNING id`, [ownerId, JSON.stringify({ species: "cat", colours: ["grey"], markings: [], size: "small" }), original.lat, original.lon, hashAnswer("correct test answer")],
     )).rows[0].id;
     sightingId = (await pool.query(
@@ -104,6 +104,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect(second.rows[0].retention_until).toEqual(first.rows[0].retention_until);
     const shared = await apiHandlers.publicPet(new Request("http://test"), { params: Promise.resolve({ petId }) });
     expect(shared.status).toBe(404);
+  });
+
+  it.each(["pets", "owners"] as const)("stops sharing a pet once its %s row is past retention", async table => {
+    const share = () => handlers().publicPet(new Request("http://test"), { params: Promise.resolve({ petId }) });
+    expect((await share()).status).toBe(200);
+    await pool.query(`UPDATE ${table} SET retention_until = now() - interval '1 second' WHERE id = $1`,
+      [table === "pets" ? petId : ownerId]);
+    expect((await share()).status).toBe(404);
   });
 
   it("refuses a second owner across candidate and pet operations", async () => {

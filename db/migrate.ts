@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { resolve } from "node:path";
 import type { Pool } from "pg";
+import { assertLocalDatabase } from "../lib/db/guard";
 
 async function connectWhenReady(pool: Pool) {
   const deadline = Date.now() + 30_000;
@@ -51,6 +52,7 @@ async function main() {
       if (existsSync(file)) process.loadEnvFile(file);
     }
   }
+  if (process.argv.includes("--reset")) assertLocalDatabase();
   const { pool } = await import("../lib/db/client");
   try {
     await migrate(pool);

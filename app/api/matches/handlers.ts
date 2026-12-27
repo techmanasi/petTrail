@@ -125,8 +125,9 @@ export function createMatchesHandlers(overrides: Partial<Omit<MatchesDependencie
     const pool = await deps.getPool();
     const result = await pool.query(
       `SELECT id, name, species, description, general_area AS "generalArea", attributes, approved_flyer_text,
-         ARRAY(SELECT id FROM photos WHERE pet_id = pets.id ORDER BY id) AS photos
-       FROM pets WHERE id = $1 AND status = 'lost'`, [input.params.petId],
+         ARRAY(SELECT id FROM photos WHERE pet_id = pets.id AND retention_until > now() ORDER BY id) AS photos
+       FROM pets WHERE id = $1 AND status = 'lost' AND retention_until > now()
+         AND EXISTS (SELECT 1 FROM owners o WHERE o.id = pets.owner_id AND o.retention_until > now())`, [input.params.petId],
     );
     const pet = result.rows[0];
     if (!pet) throw new HttpError(404, "not_found", "Lost pet not found.");

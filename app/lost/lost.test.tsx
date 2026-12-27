@@ -163,3 +163,15 @@ describe("U1 lost pet report", () => {
     }
   });
 });
+
+describe("public fields on the lost form", () => {
+  it("explains why contact details are refused in the name and area", () => {
+    const errors = validateLostForm({
+      name: "Miso 050 123 4567", species: "cat", outdoorAccess: "indoor", description: "Grey cat",
+      generalArea: "www.example.invalid", lastSeenAtLocal: "2026-12-01T10:00", latText: "25.1", lonText: "55.2",
+      ownershipQuestion: "Which mark?", ownershipAnswer: "Tip", consentLostReport: true, consentModelProcessing: false,
+    });
+    expect(errors.name).toContain("phone number");
+    expect(errors.generalArea).toContain("web address");
+  });
+});

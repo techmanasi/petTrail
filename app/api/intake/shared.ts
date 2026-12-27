@@ -6,6 +6,7 @@ import type { RunAgent } from "@/contracts/agent";
 import type { Authenticate, CurrentOwner, GetOrCreateGuest, SignOut } from "@/contracts/auth";
 import { httpError } from "@/contracts/http";
 import { NotImplemented } from "@/contracts/stub";
+import { AuthError } from "@/lib/auth/errors";
 import type { Pet } from "@/contracts/domain";
 
 export type Params<P> = { params: Promise<P> };
@@ -174,7 +175,7 @@ export async function run(route: () => Promise<Response>): Promise<Response> {
   try {
     return await route();
   } catch (error) {
-    if (error instanceof HttpError) return json(httpError.parse({ code: error.code, message: error.message }), error.status);
+    if (error instanceof HttpError || error instanceof AuthError) return json(httpError.parse({ code: error.code, message: error.message }), error.status);
     if (error instanceof ZodError) {
       return json(httpError.parse({ code: "invalid_input", message: error.issues[0]?.message ?? "Invalid input." }), 400);
     }
