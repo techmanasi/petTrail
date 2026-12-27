@@ -124,12 +124,12 @@ describe("N1 notify and share link", () => {
     expect(state.alerts[0][5]).toBe("paused");
   });
 
-  it("pushes a text match the owner asked for, and says how it was matched", async () => {
+  it("pushes a text match the owner asked for, and says how it was compared", async () => {
     process.env.VAPID_PUBLIC_KEY = "public-test-key";
     process.env.VAPID_PRIVATE_KEY = "private-test-key";
     state.candidateRow = { ...state.candidateRow, action: "queue", method: "text", wantsText: true };
     await notify({ kind: "candidate", candidateId: ids.candidate });
-    expect(String((webpush.sendNotification.mock.calls[0] as unknown[])[1])).toContain("Matched by description only.");
+    expect(String((webpush.sendNotification.mock.calls[0] as unknown[])[1])).toContain("Compared by words only, not photos.");
   });
 
   it("never pushes a queued photo candidate, or a text one the owner did not ask for", async () => {

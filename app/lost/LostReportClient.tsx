@@ -1003,7 +1003,7 @@ export function LostReportClient() {
         id="alert-description-only"
         checked={values.alertDescriptionOnly ?? false}
         label="Alert me even without a photo"
-        detail="Also alerts you to sightings matched by words alone, so many may be the wrong animal. You can change this later in Owner HQ."
+        detail="Also alerts you to possible sightings compared by words alone. Many may be the wrong animal. You can change this later in Owner HQ."
         onChange={(next) => setValues((prev) => ({ ...prev, alertDescriptionOnly: next }))}
       />
 

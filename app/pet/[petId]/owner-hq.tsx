@@ -148,7 +148,7 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
     </>}
     <h2 className="pt-heading">Search settings</h2>
     <CheckboxRow id="alert-description-only" checked={descriptionAlerts} label="Alert me even without a photo"
-      detail="Also alerts you to sightings matched by words alone, so many may be the wrong animal."
+      detail="Also alerts you to possible sightings compared by words alone. Many may be the wrong animal."
       onChange={next => { if (!busy) void alertOnDescriptions(next); }} />
     <form className="pt-stack" onSubmit={update} noValidate>
       <TextField label="Similarity alert threshold (%)" name="percent" type="number" min="0" max="100" step="any" required error={rateError || undefined}

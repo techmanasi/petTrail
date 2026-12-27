@@ -113,7 +113,7 @@ async function candidateTargets(pool: PoolLike, candidateId: string): Promise<Ta
     petId: String(row.petId),
     retentionUntil: iso(row.retentionUntil),
     title: `Possible sighting of ${String(row.name)}`,
-    body: `Possible match, not certain. A ${species} was reported near ${area}.${row.method === "text" ? " Matched by description only." : ""} Open PetTrail to check.`,
+    body: `Possible match, not certain. A ${species} was reported near ${area}.${row.method === "text" ? " Compared by words only, not photos." : ""} Open PetTrail to check.`,
   }];
 }
 
