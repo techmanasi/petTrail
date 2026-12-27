@@ -32,7 +32,7 @@ export function createGuestMessageSender(getPool: () => Promise<Pool>): SendGues
   try {
     await transaction.query("BEGIN");
     const thread = await transaction.query(
-      "SELECT guest_id, retention_until FROM relay_threads WHERE id = $1 FOR UPDATE", [threadId],
+      "SELECT guest_id, retention_until FROM relay_threads WHERE id = $1 AND retention_until > now() FOR UPDATE", [threadId],
     );
     if (!thread.rowCount) throw new HttpError(404, "not_found", "Relay thread not found.");
     if (thread.rows[0].guest_id !== guestId) throw new HttpError(403, "forbidden", "This is not a guest reporter thread.");

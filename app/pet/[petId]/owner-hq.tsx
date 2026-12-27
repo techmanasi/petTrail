@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { api, type ApiResponse } from "@/contracts/http";
 import { DiaryEntry, FlyerHeader, PrimaryButton, Screen, SecondaryButton, TextField } from "@/ui";
 import { OwnerResource, requestOwner } from "../owner-resource";
@@ -25,6 +25,8 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
   const lost = status === "lost";
   const reunited = status === "reunited" || status === "found";
   const candidates = sortBySeenAt(data.candidates);
+  // The map follows a reunion marked on this screen; memoised so it only redraws then.
+  const mapData = useMemo(() => status === data.pet.status ? data : { ...data, pet: { ...data.pet, status } }, [data, status]);
   const pending = reunited ? undefined : candidates.find(c => c.sighting.decision === "pending");
   async function update(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -62,7 +64,7 @@ export function HqView({ data }: { data: ApiResponse<"ownerHq"> }) {
       <p style={{ margin: 0, fontWeight: 600 }}>{pet.name} is marked as found. The public share page and flyer are closed.</p>
     </section>}
     <h2 className="pt-heading">Search area</h2>
-    <SearchMap data={data} candidates={candidates} />
+    <SearchMap data={mapData} candidates={candidates} />
     <h2 className="pt-heading">Search diary</h2>
     {candidates.length === 0 && <p>No sightings yet.</p>}
     {candidates.map(({ id, sighting }, index) => <DiaryEntry key={id} number={index + 1}

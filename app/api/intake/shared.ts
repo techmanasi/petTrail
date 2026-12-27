@@ -1,7 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
-import type { Pool } from "pg";
+import { after, NextResponse } from "next/server";
+import type { Pool, PoolClient } from "pg";
 import { ZodError } from "zod";
+import type { RunAgent } from "@/contracts/agent";
 import type { Authenticate, CurrentOwner, GetOrCreateGuest, SignOut } from "@/contracts/auth";
 import { httpError } from "@/contracts/http";
 import { NotImplemented } from "@/contracts/stub";
@@ -18,6 +19,26 @@ export type AuthDependencies = {
 export type Reporter =
   | { kind: "owner"; id: string; cookie: null }
   | { kind: "guest"; id: string; cookie: Awaited<ReturnType<GetOrCreateGuest>>["cookie"] };
+
+export type Defer = (task: () => Promise<void>) => void;
+
+/** Runs a task once the response is sent; outside a Next request it starts straight away, unawaited. */
+export const afterResponse: Defer = task => {
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
+};
+
+/** A committed report or decision never depends on the agent run, so failures are only logged. */
+export async function dispatchSafely(dispatch: RunAgent, event: Parameters<RunAgent>[0]) {
+  try {
+    await dispatch(event);
+  } catch (error) {
+    console.error(`Agent dispatch failed for ${event.kind} of sighting ${event.sightingId}`, error);
+  }
+}
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const REPORT_RETENTION_MS = 90 * DAY_MS;
@@ -61,21 +82,68 @@ export async function requireOwner(request: Request, auth: Pick<AuthDependencies
   return owner;
 }
 
+export async function hasProcessingConsent(pool: Pool | PoolClient, identity: Reporter) {
+  const result = await pool.query(
+    `SELECT 1 FROM consents c LEFT JOIN guests g ON g.id = c.guest_id
+     WHERE c.purpose = 'model_processing' AND c.withdrawn_at IS NULL AND
+       (c.owner_id = $1 OR c.guest_id = $1 OR g.owner_id = $1) LIMIT 1`, [identity.id],
+  );
+  return Boolean(result.rowCount);
+}
+
+export const MAX_JSON_BODY_BYTES = 1024 * 1024;
+export const MAX_MULTIPART_BODY_BYTES = 11 * 1024 * 1024;
+
+async function boundedBody(request: Request, maximum: number, tooLarge: () => HttpError) {
+  const declared = Number(request.headers.get("content-length"));
+  if (declared > maximum) throw tooLarge();
+  if (!request.body) return new Uint8Array();
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (total + value.byteLength > maximum) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function bodyJson(request: Request): Promise<unknown> {
   try {
-    return await request.json();
-  } catch {
+    const bytes = await boundedBody(request, MAX_JSON_BODY_BYTES,
+      () => new HttpError(413, "request_too_large", "JSON request exceeds the 1 MB size limit."));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
   }
 }
 
 export async function bodyMultipart(request: Request): Promise<unknown> {
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > 11 * 1024 * 1024) throw new HttpError(413, "photo_too_large", "Upload exceeds the request size limit.");
   let form: FormData;
   try {
-    form = await request.formData();
-  } catch {
+    const bytes = await boundedBody(request, MAX_MULTIPART_BODY_BYTES,
+      () => new HttpError(413, "photo_too_large", "Upload exceeds the request size limit."));
+    form = await new Response(bytes, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(400, "invalid_multipart", "Request body must be multipart form data.");
   }
   if ([...form.keys()].some(key => key !== "metadata" && key !== "file") || form.getAll("metadata").length !== 1 || form.getAll("file").length > 1) {
@@ -143,16 +211,28 @@ export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+export function tokenHashMatches(token: string, stored: string | undefined) {
+  if (!stored || !/^[a-f\d]{64}$/i.test(stored)) return false;
+  const actual = Buffer.from(hashToken(token), "hex");
+  const expected = Buffer.from(stored, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+/** Ownership answers match regardless of case and surrounding spaces. */
+function normaliseAnswer(answer: string) {
+  return answer.trim().toLowerCase();
+}
+
 export function hashAnswer(answer: string) {
   const salt = randomBytes(16);
-  const hash = scryptSync(answer.trim(), salt, 32);
+  const hash = scryptSync(normaliseAnswer(answer), salt, 32);
   return `${salt.toString("hex")}:${hash.toString("hex")}`;
 }
 
 export function verifyAnswer(answer: string, stored: string) {
   const [salt, expected] = stored.split(":");
   if (!salt || !expected) return false;
-  const actual = scryptSync(answer.trim(), Buffer.from(salt, "hex"), 32);
+  const actual = scryptSync(normaliseAnswer(answer), Buffer.from(salt, "hex"), 32);
   const expectedBytes = Buffer.from(expected, "hex");
   return actual.length === expectedBytes.length && timingSafeEqual(actual, expectedBytes);
 }

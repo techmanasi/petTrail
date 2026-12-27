@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as publicProjection from "@/contracts/public-pet";
 import { createMatchesHandlers } from "./handlers";
 import { hashAnswer } from "../intake/shared";
 
@@ -49,12 +50,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
   });
 
   function handlers() {
-    return createMatchesHandlers({ getPool: async () => pool, auth, dispatch, searchRadius: () => 321, now: () => new Date() });
+    return createMatchesHandlers({ getPool: async () => pool, auth, dispatch, searchRadius: () => 320.6, now: () => new Date() });
   }
   const context = () => ({ params: Promise.resolve({ candidateId }) });
   const ownerRequest = (path = "http://test", method = "GET", body?: unknown) => new Request(path, {
     method, headers: { "x-test-owner": ownerId, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
   });
+  async function grantProcessingConsent(withdrawn = false) {
+    await pool.query(
+      `INSERT INTO consents (owner_id, purpose, recipients, countries, notice_version, method, withdrawn_at, retention_until)
+       VALUES ($1, 'model_processing', ARRAY['test'], ARRAY['AE'], 'test-1', 'checkbox', $2, now() + interval '1 day')`,
+      [ownerId, withdrawn ? new Date() : null],
+    );
+  }
 
   it("rounds pending points, refuses a wrong answer and moves only the derived zone on confirmation", async () => {
     const apiHandlers = handlers();
@@ -67,6 +75,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const wrong = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "wrong" }), context());
     expect(wrong.status).toBe(403);
     expect(dispatch).not.toHaveBeenCalled();
+    await grantProcessingConsent();
     const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
     expect(confirmed.status).toBe(200);
     expect((await confirmed.json()).sighting.location).toEqual(exact);
@@ -74,7 +83,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     const pet = await pool.query("SELECT lat, lon FROM pets WHERE id = $1", [petId]);
     expect({ lat: Number(pet.rows[0].lat), lon: Number(pet.rows[0].lon) }).toEqual(original);
     const after = await apiHandlers.ownerHq(ownerRequest(), { params: Promise.resolve({ petId }) });
-    expect((await after.json()).center).toEqual(exact);
+    expect(await after.json()).toMatchObject({ center: exact, radiusMetres: 321 });
     const repeated = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
     expect(repeated.status).toBe(409);
   });
@@ -107,4 +116,47 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("matches HTTP database integrati
     expect((await apiHandlers.editThreshold(patch, { params: Promise.resolve({ petId }) })).status).toBe(403);
     expect(dispatch).not.toHaveBeenCalled();
   });
+
+  it("confirms and retains the sighting without dispatch when processing consent was never granted", async () => {
+    const apiHandlers = handlers();
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect((await confirmed.json()).sighting).toMatchObject({ decision: "confirmed", location: exact });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect((await pool.query("SELECT status FROM sightings WHERE id = $1", [sightingId])).rows[0].status).toBe("confirmed");
+    expect((await pool.query("SELECT decision FROM match_candidates WHERE id = $1", [candidateId])).rows[0].decision).toBe("confirmed");
+  });
+
+  it("does not dispatch a confirmation after processing consent is withdrawn", async () => {
+    await grantProcessingConsent(true);
+    const apiHandlers = handlers();
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect((await pool.query("SELECT status FROM sightings WHERE id = $1", [sightingId])).rows[0].status).toBe("confirmed");
+  });
+  it("responds to a confirmation without waiting for the agent run, and logs its failure", async () => {
+    await grantProcessingConsent();
+    const tasks: Array<() => Promise<void>> = [];
+    const failing = vi.fn(async () => { throw new Error("agent unavailable"); });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const apiHandlers = createMatchesHandlers({ getPool: async () => pool, auth, dispatch: failing, defer: task => { tasks.push(task); } });
+    const confirmed = await apiHandlers.confirm(ownerRequest("http://test", "POST", { answer: "correct test answer" }), context());
+    expect(confirmed.status).toBe(200);
+    expect(failing).not.toHaveBeenCalled();
+    await tasks[0]();
+    expect(failing).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("Agent dispatch failed"), expect.any(Error));
+    log.mockRestore();
+  });
+
+  it("hands the pet description to the public projection", async () => {
+    await pool.query("UPDATE pets SET description = 'Small cat with a blue collar' WHERE id = $1", [petId]);
+    const project = vi.spyOn(publicProjection, "projectPublicPet");
+    const response = await handlers().publicPet(new Request("http://test"), { params: Promise.resolve({ petId }) });
+    expect(response.status).toBe(200);
+    expect(project.mock.calls[0][0]).toMatchObject({ description: "Small cat with a blue collar" });
+    project.mockRestore();
+  });
+
 });

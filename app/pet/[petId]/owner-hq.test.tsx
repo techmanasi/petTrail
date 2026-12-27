@@ -94,6 +94,16 @@ describe("Search area fallback list (U3)", () => {
     expect(html).toContain("point rounded until you confirm");
   });
 
+  it("rounds the ring and stops saying anything waits for the owner after reunion", () => {
+    const data = diaryFixture();
+    const html = renderToStaticMarkup(<SearchAreaList
+      data={{ ...data, radiusMetres: 39.00720627314815, pet: { ...data.pet, status: "reunited" } }} candidates={[CANDIDATE]} />);
+    expect(html).toContain("Search ring 39 m");
+    expect(html).not.toContain("39.007");
+    expect(html).not.toMatch(/waiting for/i);
+    expect(html).toContain("not checked");
+  });
+
   it("says the zone does not move on a confirmed sighting when there is no ring yet", () => {
     const html = renderToStaticMarkup(
       <SearchAreaList data={{ ...diaryFixture([]), radiusMetres: null }} candidates={[]} onRetry={() => {}} />,
